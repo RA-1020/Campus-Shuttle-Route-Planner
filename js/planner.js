@@ -1,6 +1,6 @@
 /*
- * Planner logic. Pure functions only: nothing here touches the page, so the
- * same rules can be ported to PHP in Assignment 2.
+ * Trip planning. Pure functions; nothing here touches the page.
+ * Works on STOPS, ROUTES, SERVICE and CONFIG from js/network.js.
  */
 
 /* ---------- time helpers ---------- */
@@ -41,26 +41,44 @@ function formatDuration(minutes) {
 
 /* ---------- days ---------- */
 
-const DAYS = [
-  { key: "weekday", label: "Mon–Thu", long: "Monday to Thursday" },
-  { key: "friday", label: "Fri", long: "Friday" },
-  { key: "weekend", label: "Sat–Sun", long: "Weekend" }
+// Mon–Thu share a timetable; Friday has its own (Jummah break). No weekend service.
+const WEEK = [
+  { code: "mon", letter: "M", short: "Mon", long: "Monday" },
+  { code: "tue", letter: "T", short: "Tue", long: "Tuesday" },
+  { code: "wed", letter: "W", short: "Wed", long: "Wednesday" },
+  { code: "thu", letter: "T", short: "Thu", long: "Thursday" },
+  { code: "fri", letter: "F", short: "Fri", long: "Friday" }
 ];
 
-// JavaScript Date -> timetable day key
-function dayKeyFor(date) {
-  const day = date.getDay(); // 0 Sunday ... 6 Saturday
-  if (day === 0 || day === 6) return "weekend";
-  if (day === 5) return "friday";
-  return "weekday";
+function weekDay(code) {
+  return WEEK.find(function (d) { return d.code === code; });
 }
 
-// The next day that has shuttles, and how to say it.
-// (Thursday is grouped with Mon–Wed, so "next day" from a weekday is a weekday.)
-function nextServiceDay(key) {
-  const next = { weekday: "weekday", friday: "weekday", weekend: "weekday" };
-  const words = { weekday: "tomorrow", friday: "on Monday", weekend: "on Monday" };
-  return { key: next[key], words: words[key] };
+// "fri" -> "friday", any other weekday -> "weekday"
+function serviceKeyFor(code) {
+  return code === "fri" ? "friday" : "weekday";
+}
+
+// JavaScript Date -> "mon".."fri", or null at the weekend
+function dayCodeFor(date) {
+  const day = date.getDay(); // 0 Sunday ... 6 Saturday
+  return day === 0 || day === 6 ? null : WEEK[day - 1].code;
+}
+
+// JavaScript Date -> timetable key
+function dayKeyFor(date) {
+  const code = dayCodeFor(date);
+  return code ? serviceKeyFor(code) : "weekend";
+}
+
+// The next day with shuttles after `date`, and how to say it.
+function nextServiceDay(date) {
+  const code = dayCodeFor(date);
+  if (code && code !== "fri") {
+    const next = WEEK[WEEK.findIndex(function (d) { return d.code === code; }) + 1];
+    return { code: next.code, key: serviceKeyFor(next.code), words: "tomorrow" };
+  }
+  return { code: "mon", key: "weekday", words: "on Monday" };
 }
 
 /* ---------- lookups ---------- */
@@ -81,23 +99,21 @@ function windowAt(list, minutes) {
   });
 }
 
-// Minutes for one cart to get back to where it started.
+// Minutes for one shuttle to get back to where it started.
 function cycleMinutes(route) {
   if (route.loop) return route.lapMinutes;
   const oneWay = route.stops[route.stops.length - 1][1];
   return 2 * (oneWay + CONFIG.layoverMinutes);
 }
 
-// Gap between carts leaving the same stop in the same direction.
-// On a line, every cart passes each stop once per round trip.
-// On a loop, half the carts go each way.
+// Minutes between shuttles at a stop, in one direction.
+// On a loop, half the shuttles go each way.
 function headway(route, dayKey, peak) {
-  const carts = Math.max(route.loop ? 2 : 1, peak ? route.peakCarts : route.carts);
-  return Math.ceil(cycleMinutes(route) / (route.loop ? carts / 2 : carts));
+  const shuttles = Math.max(route.loop ? 2 : 1, peak ? route.peakShuttles : route.shuttles);
+  return Math.ceil(cycleMinutes(route) / (route.loop ? shuttles / 2 : shuttles));
 }
 
 // Departure times (minutes) from the start of a route on a given day.
-// Both directions run on the same clock.
 function departuresFor(route, dayKey) {
   const service = SERVICE[dayKey];
   if (!service) return []; // weekend: no service
@@ -115,8 +131,7 @@ function departuresFor(route, dayKey) {
     times.push(current);
     current += headway(route, dayKey, Boolean(windowAt(service.peaks, current)));
   }
-  // The last carts always leave at closing time. If the previous cart would
-  // leave only a minute or two earlier, it becomes the last cart instead.
+  // Make sure the last shuttle leaves exactly at closing time.
   const previous = times[times.length - 1];
   if (previous !== last && !windowAt(service.pause, last)) {
     if (last - previous < headway(route, dayKey, false) / 2) times[times.length - 1] = last;
@@ -135,9 +150,7 @@ function isPeak(dayKey, minutes) {
   return Boolean(peakAt(dayKey, minutes));
 }
 
-// Seat pressure on one ride: "full" when riding with the peak crowd
-// (hostel to class in the morning, the other way at lunch and 5 pm),
-// "busy" for any other ride at peak time, "" otherwise.
+// "full" when riding with the peak crowd, "busy" for other peak rides, "" otherwise.
 function crowding(leg, dayKey) {
   const peak = peakAt(dayKey, leg.board);
   if (!peak) return "";
@@ -149,8 +162,7 @@ function crowding(leg, dayKey) {
   return withCrowd ? "full" : "busy";
 }
 
-// Each route runs both ways. A "direction" is one way along it.
-// Loop directions list two laps so a ride can pass the starting stop.
+// Each route runs both ways. Loops list two laps so a ride can pass the start.
 function buildDirections() {
   const list = [];
   ROUTES.forEach(function (route) {
@@ -192,16 +204,15 @@ function buildDirections() {
   return list;
 }
 
-const DIRECTIONS = buildDirections();
+let DIRECTIONS = [];
+
+function initPlanner() {
+  DIRECTIONS = buildDirections();
+}
 
 // Where a rider boards a direction (first lap for loops), or -1.
 function boardIndex(dir, stopId) {
   return dir.stops.indexOf(stopId);
-}
-
-// Where the same rider gets off: the next time the cart reaches the stop.
-function alightIndex(dir, fromIndex, stopId) {
-  return dir.stops.indexOf(stopId, fromIndex + 1);
 }
 
 /* ---------- walking ---------- */
@@ -257,11 +268,8 @@ function reachSets(toId) {
   return [one, two];
 }
 
-/*
- * Ride patterns from one stop to another, ignoring times: which direction to
- * board, where to get off, and where to change. maxLegs 1 = direct only,
- * 3 = up to two changes.
- */
+// Every way to ride from one stop to another, ignoring times.
+// maxLegs: 1 = direct only, 3 = up to two changes.
 function ridePatterns(fromId, toId, maxLegs) {
   const reach = reachSets(toId);
   const patterns = [];
@@ -293,7 +301,7 @@ function ridePatterns(fromId, toId, maxLegs) {
   return patterns;
 }
 
-// Give a pattern real times, starting with a cart that leaves at `dep`.
+// Give a pattern real times, starting with a shuttle that leaves at `dep`.
 function timedJourney(pattern, dayKey, dep) {
   const legs = [];
   let departure = dep;
@@ -316,7 +324,7 @@ function timedJourney(pattern, dayKey, dep) {
   };
 }
 
-// Every journey whose first cart is boarded between `earliest` and `latest`.
+// Every journey whose first shuttle is boarded between `earliest` and `latest`.
 function journeysBetween(patterns, dayKey, earliest, latest) {
   const journeys = [];
   patterns.forEach(function (pattern) {
@@ -356,15 +364,8 @@ function uniqueJourneys(journeys) {
 }
 
 /*
- * Main entry point.
- * query: { from, to, day, mode: "arrive" | "depart", time: minutes, early: minutes,
- *          transfer: bool (true = up to two changes) }
- * Returns { status, journeys, ... } where status is one of:
- *   "ok"        journeys found
- *   "late"      nothing arrives in time; `late` is the earliest that does
- *   "none"      no shuttle after the chosen time
- *   "no-route"  the stops need more changes than the settings allow
- *   "no-service" no shuttles on that day
+ * query:  { from, to, day, mode: "arrive" | "depart", time, early, transfer }
+ * status: "ok", "late", "none", "no-route" or "no-service"
  */
 function planTrip(query) {
   const walk = walkMinutes(query.from, query.to);
@@ -415,7 +416,7 @@ function nextDepartures(stopId, dayKey, now, limit) {
   const list = [];
   DIRECTIONS.forEach(function (dir) {
     const i = dir.stops.indexOf(stopId);
-    if (i === -1 || i === dir.stops.length - 1) return; // the cart ends here
+    if (i === -1 || i === dir.stops.length - 1) return; // the shuttle ends here
     departuresFor(dir.route, dayKey).forEach(function (dep) {
       const at = dep + dir.minutes[i];
       if (at >= now) {
@@ -427,7 +428,7 @@ function nextDepartures(stopId, dayKey, now, limit) {
   return list.slice(0, limit);
 }
 
-// First shuttle from a stop on a given day (for "first tomorrow" messages).
+// First shuttle from a stop on a given day.
 function firstDeparture(stopId, dayKey) {
   const list = nextDepartures(stopId, dayKey, 0, 1);
   return list.length ? list[0].at : null;
@@ -435,7 +436,7 @@ function firstDeparture(stopId, dayKey) {
 
 /* ---------- route summaries ---------- */
 
-// "Every 7 min, 6 at peak" for the route list (each way).
+// "Every 7 min, 5 at peak"
 function frequencyText(route, dayKey) {
   const service = SERVICE[dayKey];
   if (!service) return "No service";
@@ -448,7 +449,3 @@ function frequencyText(route, dayKey) {
   return text;
 }
 
-// "6 carts, 8 at peak"
-function fleetText(route) {
-  return route.carts + " carts, " + route.peakCarts + " at peak";
-}

@@ -1,6 +1,23 @@
-/*
- * Page behaviour: form handling, validation, rendering and events.
- */
+// Planner, departures board and routes. Starts with start() at the bottom.
+
+// Example searches for the empty state.
+const EXAMPLE_TRIPS = [
+  { from: "hajveri", to: "nbs", mode: "arrive", time: "09:00", label: "Ghazali & Beruni to NBS & S3H by 9:00 am" },
+  { from: "fatima", to: "smme", mode: "arrive", time: "14:00", label: "Fatima Hostel to SMME & SNS by 2:00 pm" },
+  { from: "seecs", to: "zakaria", mode: "depart", time: "13:00", label: "SEECS to Razi & Rehmat after 1:00 pm" }
+];
+
+// localStorage keeps one non-sensitive preference: the last start stop.
+const HOME_STOP_KEY = "campusShuttle.homeStop";
+
+const Preference = {
+  getHomeStop: function () {
+    try { return localStorage.getItem(HOME_STOP_KEY); } catch (error) { return null; }
+  },
+  setHomeStop: function (stopId) {
+    try { localStorage.setItem(HOME_STOP_KEY, stopId); } catch (error) { /* storage blocked */ }
+  }
+};
 
 const KIND_GROUPS = [
   { kind: "hostel", label: "Hostels" },
@@ -37,10 +54,6 @@ function todayKey() {
   return dayKeyFor(new Date());
 }
 
-function dayLabel(key) {
-  return DAYS.find(function (d) { return d.key === key; }).long;
-}
-
 function stopName(id) {
   return getStop(id).name;
 }
@@ -60,6 +73,13 @@ function fillStopSelect(select) {
       });
     select.appendChild(optgroup);
   });
+}
+
+// Route name on a pill in the route's colour.
+function routeBadge(route) {
+  const badge = el("span", "route-badge", route.name);
+  badge.style.setProperty("--route", route.color);
+  return badge;
 }
 
 function routeSwatch(route) {
@@ -82,33 +102,65 @@ const earlyInput = $("#early");
 const transferInput = $("#transfer");
 const resultsBody = $("#results-body");
 
-function buildDayOptions() {
-  const container = $("#day-options");
-  const today = todayKey();
-  DAYS.forEach(function (day) {
-    const id = "day-" + day.key;
+// M T W T F buttons: radios in the planner, checkboxes for saved trips.
+function buildDayPicker(container, type, name, idPrefix) {
+  const today = dayCodeFor(new Date());
+  WEEK.forEach(function (day) {
     const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "day";
-    input.id = id;
-    input.value = day.key;
-    input.checked = day.key === today;
+    input.type = type;
+    input.name = name;
+    input.id = idPrefix + day.code;
+    input.value = day.code;
 
     const label = document.createElement("label");
-    label.htmlFor = id;
-    label.textContent = day.label;
-    if (day.key === today) label.title = "Today";
+    label.htmlFor = input.id;
+    label.className = day.code === today ? "is-today" : "";
+    label.append(el("span", "day-letter", day.letter), el("span", "visually-hidden", day.long + (day.code === today ? ", today" : "")));
+    label.firstChild.setAttribute("aria-hidden", "true");
+    label.title = day.long + (day.code === today ? " (today)" : "");
 
     container.append(input, label);
   });
 }
 
-function selectedDay() {
-  const checked = form.querySelector('input[name="day"]:checked');
-  return checked ? checked.value : todayKey();
+function buildDayOptions() {
+  buildDayPicker($("#day-options"), "radio", "day", "day-");
+  // Default to today, or Monday at the weekend.
+  const today = dayCodeFor(new Date());
+  form.querySelector("#day-" + (today || "mon")).checked = true;
+  if (!today) {
+    $("#day-note").hidden = false;
+    $("#day-note").textContent = "No shuttles at the weekend. Showing Monday.";
+  }
 }
 
-// Sensible starting time: half an hour from now, inside cart hours.
+// "mon".."fri"
+function selectedDay() {
+  const checked = form.querySelector('input[name="day"]:checked');
+  return checked ? checked.value : "mon";
+}
+
+// Summary next to "Options", e.g. "5 min early, changes on".
+function syncOptionsSummary() {
+  const parts = [];
+  if (modeSelect.value === "arrive") parts.push((Number(earlyInput.value) || 0) + " min early");
+  parts.push(transferInput.checked ? "changes on" : "direct only");
+  $("#options-value").textContent = parts.join(", ");
+}
+
+// Open the folded Options panel if a field inside it is invalid.
+function revealInvalid(formEl) {
+  const invalid = formEl.querySelector("input:invalid, select:invalid");
+  const details = invalid ? invalid.closest("details") : null;
+  if (details) details.open = true;
+}
+
+document.addEventListener("invalid", function (event) {
+  const details = event.target.closest("details");
+  if (details) details.open = true;
+}, true);
+
+// Half an hour from now, inside service hours.
 function defaultTime() {
   const start = toMinutes(SERVICE.weekday.first);
   const end = toMinutes(SERVICE.weekday.last);
@@ -122,10 +174,10 @@ function syncModeFields() {
   const arriving = modeSelect.value === "arrive";
   $("#early-field").hidden = !arriving;
   earlyInput.disabled = !arriving;
+  syncOptionsSummary();
 }
 
-// Checks the browser cannot do alone. Uses setCustomValidity so the
-// browser's own validation bubble shows our message.
+// Rules the browser cannot check on its own.
 function validateCustom() {
   const toError = $("#to-error");
   const timeError = $("#time-error");
@@ -154,10 +206,12 @@ function validateCustom() {
 }
 
 function readQuery() {
+  const code = selectedDay();
   return {
     from: fromSelect.value,
     to: toSelect.value,
-    day: selectedDay(),
+    day: serviceKeyFor(code),   // timetable: "weekday" or "friday"
+    dayCode: code,              // "mon".."fri", for labels and saving
     mode: modeSelect.value,
     time: toMinutes(timeInput.value),
     early: modeSelect.value === "arrive" ? Number(earlyInput.value) || 0 : 0,
@@ -168,6 +222,7 @@ function readQuery() {
 function runSearch() {
   validateCustom();
   if (!form.checkValidity()) {
+    revealInvalid(form);
     form.reportValidity();
     return false;
   }
@@ -177,7 +232,7 @@ function runSearch() {
   return true;
 }
 
-// After a search, bring the answer on screen if it starts below the fold.
+// Scroll the answer into view if it is below the fold.
 function revealResults() {
   const top = $("#results").getBoundingClientRect().top;
   if (top > window.innerHeight * 0.6) {
@@ -186,29 +241,33 @@ function revealResults() {
   }
 }
 
+// Fill the planner from an example or saved trip and search.
+function planTripFrom(trip) {
+  fromSelect.value = trip.from;
+  toSelect.value = trip.to;
+  modeSelect.value = trip.mode;
+  timeInput.value = trip.time;
+  if (trip.early !== undefined) earlyInput.value = trip.early;
+  if (trip.allowChanges !== undefined) transferInput.checked = trip.allowChanges;
+  const dayInput = trip.dayCode ? form.querySelector("#day-" + trip.dayCode) : null;
+  if (dayInput) dayInput.checked = true;
+  syncModeFields();
+  if (runSearch()) revealResults();
+}
+
 /* ---------- results ---------- */
 
 function renderEmptyState() {
   resultsBody.replaceChildren();
   const box = el("div", "results-empty");
-  box.append(
-    el("h3", "results-heading", "Where are you headed?"),
-    el("p", "results-text", "Choose a start and destination, or try a common trip.")
-  );
+  box.append(el("h3", "results-heading", "Where are you headed?"), el("p", "results-text", "Or try one of these."));
   const list = el("ul", "example-list");
   EXAMPLE_TRIPS.forEach(function (trip) {
     const item = el("li");
     const button = el("button", "example-button", trip.label);
     button.type = "button";
     button.addEventListener("click", function () {
-      fromSelect.value = trip.from;
-      toSelect.value = trip.to;
-      modeSelect.value = trip.mode;
-      timeInput.value = trip.time;
-      const weekday = form.querySelector("#day-weekday");
-      if (selectedDay() === "weekend") weekday.checked = true;
-      syncModeFields();
-      if (runSearch()) revealResults();
+      planTripFrom({ from: trip.from, to: trip.to, mode: trip.mode, time: trip.time });
     });
     item.appendChild(button);
     list.appendChild(item);
@@ -218,18 +277,15 @@ function renderEmptyState() {
   ShuttleMap.clear();
 }
 
-// Advice when the best cart is likely to be full at a peak time.
+// Extra advice when the best shuttle is likely full.
 function seatText(result) {
   const day = result.query.day;
   const best = result.journeys[0];
   if (journeyCrowding(best, day) !== "full") return "";
   const seats = best.legs[0].route.seats;
   const calmer = result.journeys.slice(1).find(function (j) { return journeyCrowding(j, day) !== "full"; });
-  if (calmer) {
-    return " Carts seat " + seats + " and this one usually fills before it reaches you, so the " +
-      formatTime(calmer.board) + " is the safer bet.";
-  }
-  return " Carts seat " + seats + " and most leave full at this time, so be at the stop early or take an earlier one.";
+  if (calmer) return " Often full (" + seats + " seats). The " + formatTime(calmer.board) + " is safer.";
+  return " Often full (" + seats + " seats), so be early.";
 }
 
 function summaryFor(result) {
@@ -240,44 +296,40 @@ function summaryFor(result) {
   if (result.status === "ok" && q.mode === "arrive") {
     const spare = q.time - best.arrive;
     return {
-      heading: "Catch the " + formatTime(best.board) + " cart.",
-      text: "It reaches " + to + " at " + formatTime(best.arrive) + ", " +
-        (spare === 0 ? "right on " : spare + " min before ") + formatTime(q.time) + "." + seatText(result)
+      heading: "Catch the " + formatTime(best.board) + " shuttle.",
+      text: "Arrives " + formatTime(best.arrive) + (spare === 0 ? ", right on time." : ", " + spare + " min to spare.") + seatText(result)
     };
   }
   if (result.status === "ok") {
     return {
-      heading: "Next cart: " + formatTime(best.board) + ".",
-      text: "It reaches " + to + " at " + formatTime(best.arrive) + "." + seatText(result)
+      heading: "Next shuttle: " + formatTime(best.board) + ".",
+      text: "Arrives at " + to + " at " + formatTime(best.arrive) + "." + seatText(result)
     };
   }
   if (result.status === "late") {
     const lateBy = result.late.arrive - q.time;
     return {
-      heading: "No cart gets you there by " + formatTime(q.time) + ".",
+      heading: "No shuttle gets you there by " + formatTime(q.time) + ".",
       text: lateBy <= 0
-        ? "The closest one arrives at " + formatTime(result.late.arrive) + ", inside your " + q.early + " minutes early buffer."
-        : "The earliest one reaches " + to + " at " + formatTime(result.late.arrive) + ", " + lateBy + " min late."
+        ? "The closest arrives " + formatTime(result.late.arrive) + ", inside your " + q.early + " min buffer."
+        : "The earliest arrives " + formatTime(result.late.arrive) + ", " + lateBy + " min late."
     };
   }
   if (result.status === "none") {
     return {
-      heading: "No cart after " + formatTime(q.time) + ".",
-      text: "The last carts leave at " + formatTime(toMinutes(SERVICE[q.day].last)) +
-        ". Try an earlier time, or walk."
+      heading: "No shuttles after " + formatTime(q.time) + ".",
+      text: "The last shuttles leave at " + formatTime(toMinutes(SERVICE[q.day].last)) + "."
     };
   }
   if (result.status === "no-route") {
     return {
-      heading: "No cart connects these stops" + (q.transfer ? " with two changes or fewer." : " directly."),
-      text: q.transfer
-        ? "This trip needs more than two changes, which the planner does not suggest."
-        : "Turn on “Allow changes” to include trips where you switch carts."
+      heading: "No shuttle connects these stops" + (q.transfer ? "." : " directly."),
+      text: q.transfer ? "It would take more than two changes." : "Turn on Allow changes under Options."
     };
   }
   return {
-    heading: "No carts run at the weekend.",
-    text: "Carts run Monday to Friday. Pick a weekday to see the timetable."
+    heading: "No shuttles that day.",
+    text: "Shuttles run Monday to Friday."
   };
 }
 
@@ -286,17 +338,14 @@ function walkText(result) {
   const walk = result.walk;
   const best = result.journeys[0];
 
-  if (best && walk <= best.duration) {
-    return "Walking takes about " + walk + " min, which is quicker than this ride.";
-  }
-  if ((result.status === "late" || result.status === "no-route" || result.status === "no-service" || result.status === "none") &&
-      q.mode === "arrive") {
-    return "Walking takes about " + walk + " min. Leave by " + formatTime(q.time - q.early - walk) + " to make it.";
+  if (best && walk <= best.duration) return "Walking takes about " + walk + " min, quicker than the shuttle.";
+  if (result.status !== "ok" && q.mode === "arrive") {
+    return "Walking takes about " + walk + " min. Leave by " + formatTime(q.time - q.early - walk) + ".";
   }
   return "Walking takes about " + walk + " min.";
 }
 
-// Friday prayer break near the chosen time.
+// Mentions the Jummah break near the chosen time.
 function pauseText(query) {
   let note = "";
   ROUTES.forEach(function (route) {
@@ -306,7 +355,7 @@ function pauseText(query) {
       const start = toMinutes(p[0]);
       const end = toMinutes(p[1]);
       if (query.time >= start - 30 && query.time <= end + 30) {
-        note = "Shuttles pause for Friday prayer from " + formatTime(start) + " to " + formatTime(end) + ".";
+        note = "Shuttles pause for Jummah, " + formatTime(start) + " to " + formatTime(end) + ".";
       }
     });
   });
@@ -321,11 +370,8 @@ function journeyCrowding(journey, day) {
   return "";
 }
 
-function journeyTags(journey, mode, index) {
+function journeyTags(journey) {
   const tags = [];
-  tags.push({ text: journey.transfers === 0 ? "Direct" : journey.transfers + (journey.transfers === 1 ? " change" : " changes") });
-  if (index === 0 && mode === "arrive") tags.push({ text: "Latest you can leave" });
-  if (index === 0 && mode === "depart") tags.push({ text: "Arrives first" });
   const level = journeyCrowding(journey, state.result.query.day);
   if (level === "full") tags.push({ text: "Likely full", warn: true });
   if (level === "busy") tags.push({ text: "Busy", warn: true });
@@ -370,8 +416,14 @@ function renderJourneyList(journeys, mode) {
     node.querySelector(".journey-summary").textContent =
       "Arrive " + formatTime(journey.arrive) + ", " + formatDuration(journey.duration);
 
+    const routes = node.querySelector(".journey-routes");
+    journey.legs.forEach(function (leg, i) {
+      if (i > 0) routes.appendChild(el("span", "route-sep", "›")).setAttribute("aria-hidden", "true");
+      routes.appendChild(routeBadge(leg.route));
+    });
+
     const tags = node.querySelector(".journey-tags");
-    journeyTags(journey, mode, index).forEach(function (tag) {
+    journeyTags(journey).forEach(function (tag) {
       tags.appendChild(el("span", tag.warn ? "tag tag-busy" : "tag", tag.text));
     });
 
@@ -420,6 +472,19 @@ function renderResults(options) {
   const pause = pauseText(result.query);
   if (pause) resultsBody.appendChild(el("p", "walk-note", pause));
 
+  if (result.query.day !== "weekend") {
+    const save = el("button", "button button-quiet save-search", "Save this trip");
+    save.type = "button";
+    save.addEventListener("click", function () {
+      const q = result.query;
+      Trips.startCreate({
+        from: q.from, to: q.to, days: [q.dayCode], mode: q.mode, time: toInputTime(q.time),
+        early: q.mode === "arrive" ? q.early : Number(earlyInput.value) || 5, allowChanges: q.transfer
+      });
+    });
+    resultsBody.appendChild(save);
+  }
+
   if (options && options.keepFocus !== undefined) {
     const buttons = resultsBody.querySelectorAll(".journey-select");
     if (buttons[options.keepFocus]) buttons[options.keepFocus].focus();
@@ -434,18 +499,27 @@ function setupPlanner() {
   timeInput.max = CONFIG.serviceEnd;
   syncModeFields();
 
+  const homeStop = Preference.getHomeStop();
+  if (homeStop && STOPS.some(function (s) { return s.id === homeStop; })) {
+    fromSelect.value = homeStop;
+  }
+  fromSelect.addEventListener("change", function () {
+    if (fromSelect.value) Preference.setHomeStop(fromSelect.value);
+  });
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (runSearch()) revealResults();
   });
 
-  // Re-check custom rules as the user edits, so messages clear straight away.
   [fromSelect, toSelect, timeInput, earlyInput].forEach(function (input) {
     input.addEventListener("input", validateCustom);
     input.addEventListener("change", validateCustom);
   });
 
   modeSelect.addEventListener("change", syncModeFields);
+  earlyInput.addEventListener("input", syncOptionsSummary);
+  transferInput.addEventListener("change", syncOptionsSummary);
 
   $("#swap").addEventListener("click", function () {
     const from = fromSelect.value;
@@ -455,7 +529,7 @@ function setupPlanner() {
     if (state.result && fromSelect.value && toSelect.value) runSearch();
   });
 
-  // Changing the day or the transfer switch updates results that are already showing.
+  // Changing the day or "Allow changes" refreshes visible results.
   form.addEventListener("change", function (event) {
     const live = event.target.name === "day" || event.target === transferInput;
     if (live && state.result) runSearch();
@@ -479,7 +553,8 @@ function boardMinutes() {
 }
 
 function renderBoard() {
-  const day = todayKey();
+  const date = new Date();
+  const day = dayKeyFor(date);
   const now = boardMinutes();
   if (state.boardLive) boardTime.value = toInputTime(now);
   $("#board-now").setAttribute("aria-pressed", String(state.boardLive));
@@ -487,17 +562,17 @@ function renderBoard() {
   const list = nextDepartures(boardStop.value, day, now, 6);
   board.replaceChildren();
 
-  const caption = el("p", "board-caption",
-    (state.boardLive ? "Live" : "From " + formatTime(now)) + ", " + dayLabel(day));
+  const caption = el("p", state.boardLive ? "board-caption is-live" : "board-caption",
+    state.boardLive ? "Live" : "From " + formatTime(now));
   board.appendChild(caption);
 
   if (!list.length) {
-    const next = nextServiceDay(day);
+    const next = nextServiceDay(date);
     const first = firstDeparture(boardStop.value, next.key);
     const empty = el("div", "board-empty");
     empty.append(
-      el("p", "board-empty-title", day === "weekend" ? "No carts at the weekend." : "No more carts today."),
-      el("p", "", first !== null ? "The first cart from " + stopName(boardStop.value) + " leaves " + next.words + " at " + formatTime(first) + "." : "")
+      el("p", "board-empty-title", day === "weekend" ? "No shuttles at the weekend." : "No more shuttles today."),
+      el("p", "", first !== null ? "First shuttle " + next.words + ": " + formatTime(first) + "." : "")
     );
     board.appendChild(empty);
     return;
@@ -508,14 +583,24 @@ function renderBoard() {
     const row = el("li", "board-row");
     row.style.setProperty("--route", dep.route.color);
 
+    const where = el("div", "board-where");
+    const badges = el("p", "board-badges");
+    badges.appendChild(routeBadge(dep.route));
+    if (dep.busy) badges.appendChild(el("span", "tag tag-busy", "Busy"));
+    where.append(el("p", "board-heading", dep.direction.short), badges);
+
     const wait = dep.at - now;
     const when = el("p", "board-when");
-    when.append(el("time", "board-time", formatTime(dep.at)), el("span", "board-wait", wait <= 0 ? "Now" : "in " + formatDuration(wait)));
-
-    const where = el("p", "board-where");
-    const line = el("span", "board-route", dep.route.name);
-    if (dep.busy) line.appendChild(el("span", "tag tag-busy", "Busy"));
-    where.append(el("strong", "", dep.direction.short), line);
+    const big = el("span", "board-count");
+    if (wait <= 0) {
+      big.textContent = "Now";
+    } else if (wait < 60) {
+      big.append(document.createTextNode(String(wait)), el("small", "", " min"));
+    } else {
+      big.textContent = formatTime(dep.at).replace(/ (am|pm)$/, "");
+      big.appendChild(el("small", "", " " + formatTime(dep.at).slice(-2)));
+    }
+    when.append(big, el("time", "board-clock", wait < 60 ? formatTime(dep.at) : "in " + formatDuration(wait)));
 
     row.append(where, when);
     ol.appendChild(row);
@@ -541,7 +626,7 @@ function setupBoard() {
     renderBoard();
   });
 
-  // Planner "From" also moves the board, so both show the same stop.
+  // Keep the board on the planner's start stop.
   fromSelect.addEventListener("change", function () {
     if (fromSelect.value) {
       boardStop.value = fromSelect.value;
@@ -597,8 +682,8 @@ function timetableBlock(route, day) {
   ends.forEach(function (endId) {
     const column = el("div", "timetable-column");
     column.appendChild(el("h4", "", (route.loop
-      ? "Leaving " + stopName(endId) + ", both ways"
-      : "From " + stopName(endId)) + ", " + DAYS.find(function (d) { return d.key === day; }).long));
+      ? "From " + stopName(endId) + ", both ways"
+      : "From " + stopName(endId)) + " (" + (day === "friday" ? "Fri" : "Mon–Thu") + ")"));
     const ul = el("ul", "time-grid");
     times.forEach(function (t) {
       const li = el("li");
@@ -630,7 +715,7 @@ function renderRoutes() {
 
   if (!visible.length) {
     routeStatus.textContent = query
-      ? "No stop matches “" + searchInput.value.trim() + "”. Try a school or hostel name, such as SEECS or Razi."
+      ? "No stop called “" + searchInput.value.trim() + "”. Try SEECS or Razi."
       : "No routes to show.";
     return;
   }
@@ -652,11 +737,8 @@ function renderRoutes() {
     const ends = el("p", "route-ends", route.loop
       ? "Loop, both ways"
       : stopName(route.stops[0][0]) + " to " + stopName(route.stops[route.stops.length - 1][0]));
-    const freq = el("p", "route-freq", today === "weekend"
-      ? "No service today"
-      : frequencyText(route, today));
-    const fleet = el("p", "route-freq", fleetText(route));
-    head.append(title, ends, freq, fleet);
+    const freq = el("p", "route-freq", frequencyText(route, tableDay));
+    head.append(title, ends, freq);
 
     const strip = el("ol", "stop-strip");
     route.stops.forEach(function (s) {
@@ -682,11 +764,15 @@ function renderRoutes() {
       strip.appendChild(back);
     }
 
-    const details = el("details", "route-details");
-    const summary = el("summary", "", "Timetable");
-    details.append(summary, timetableBlock(route, tableDay));
+    // Folded unless searching.
+    const stops = el("details", "route-details");
+    stops.open = query !== "";
+    stops.append(el("summary", "", route.stops.length + " stops"), strip);
 
-    item.append(head, strip, details);
+    const table = el("details", "route-details");
+    table.append(el("summary", "", "Timetable"), timetableBlock(route, tableDay));
+
+    item.append(head, stops, table);
     routeList.appendChild(item);
   });
 }
@@ -695,8 +781,8 @@ function setupRoutes() {
   routeList.style.setProperty("--routes", ROUTES.length);
   const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
   const count = words[ROUTES.length] || String(ROUTES.length);
-  $("#route-count").textContent = count.charAt(0).toUpperCase() + count.slice(1) + " routes and " +
-    STOPS.length + " stops, served by " + ROUTES[0].seats + "-seat golf carts.";
+  $("#route-count").textContent = count.charAt(0).toUpperCase() + count.slice(1) + " routes, " +
+    STOPS.length + " stops, " + ROUTES[0].seats + "-seat shuttles.";
   buildRouteFilter();
   searchInput.addEventListener("input", renderRoutes);
   renderRoutes();
@@ -745,7 +831,11 @@ function setupMap() {
   legend.appendChild(list);
 }
 
+let navReady = false;
+
 function setupNav() {
+  if (navReady) return;
+  navReady = true;
   const button = $(".menu-button");
   const nav = $("#site-nav");
 
@@ -770,8 +860,50 @@ function setupNav() {
 
 /* ---------- start ---------- */
 
-setupMap();
-setupPlanner();
-setupBoard();
-setupRoutes();
-setupNav();
+// Loading and error states for the timetable.
+function showNetworkState(kind, message) {
+  const holder = $("#network-status");
+  holder.hidden = false;
+  holder.replaceChildren();
+  const box = el("div", kind === "error" ? "status-panel status-error" : "status-panel");
+  box.setAttribute("role", kind === "error" ? "alert" : "status");
+  if (kind === "loading") box.appendChild(el("span", "spinner"));
+  box.appendChild(el("p", "status-title", kind === "loading" ? "Loading the timetable…" : "Could not load the timetable."));
+  if (message) box.appendChild(el("p", "status-text", message));
+  if (kind === "error") {
+    const retry = el("button", "button button-quiet", "Try again");
+    retry.type = "button";
+    retry.addEventListener("click", start);
+    box.appendChild(retry);
+  }
+  holder.appendChild(box);
+}
+
+let started = false;
+
+async function start() {
+  setupNav();
+  form.setAttribute("aria-busy", "true");
+  form.querySelector('button[type="submit"]').disabled = true;
+  showNetworkState("loading");
+  try {
+    await loadNetwork();
+  } catch (error) {
+    showNetworkState("error", error.message);
+    return;
+  }
+  $("#network-status").hidden = true;
+  $("#network-status").replaceChildren();
+  form.removeAttribute("aria-busy");
+  form.querySelector('button[type="submit"]').disabled = false;
+  if (!started) {
+    started = true;
+    setupMap();
+    setupPlanner();
+    setupBoard();
+    setupRoutes();
+  }
+  Trips.setup();
+}
+
+start();

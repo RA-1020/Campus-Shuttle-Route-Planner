@@ -1,14 +1,13 @@
-/*
- * Schematic shuttle map, drawn as SVG from the STOPS and ROUTES records.
- */
+// Shuttle map, drawn as SVG from STOPS and ROUTES.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Background traced from the NUST campus map: roads (thin grey) and the lake.
-// Purely visual, so it lives here rather than in the data records.
-const MAP_ROADS = [[[266, 192],[333, 168],[390, 161],[461, 165],[534, 205],[573, 262],[588, 307],[594, 346],[596, 387],[590, 448],[573, 509],[547, 554],[518, 581],[480, 602],[422, 610],[378, 590],[333, 550],[298, 490],[276, 430],[246, 405],[205, 384],[165, 366],[161, 326],[170, 269],[211, 221],[266, 192]],[[6, 16],[90, 19],[138, 54],[266, 192]],[[275, 205],[451, 474]],[[596, 384],[717, 387],[998, 396]],[[570, 259],[621, 230],[704, 227]],[[160, 368],[19, 368]],[[152, 368],[152, 826]],[[45, 558],[152, 558],[243, 547],[288, 531],[298, 490]],[[19, 750],[944, 758]],[[717, 390],[720, 582],[730, 750]],[[573, 512],[621, 582],[998, 582]],[[477, 605],[486, 750]],[[38, 262],[186, 262]],[[707, 384],[704, 288]]];
+// Background roads and lake, traced from the campus map.
+const MAP_ROADS = [[[266, 192],[333, 168],[390, 161],[461, 165],[534, 205],[573, 262],[588, 307],[594, 346],[596, 387],[590, 448],[573, 509],[547, 554],[518, 581],[480, 602],[422, 610],[378, 590],[333, 550],[298, 490],[276, 430],[246, 405],[205, 384],[165, 366],[161, 326],[170, 269],[211, 221],[266, 192]],[[6, 16],[90, 19],[138, 54],[266, 192]],[[275, 205],[451, 474]],[[596, 384],[717, 387],[998, 396]],[[570, 259],[621, 230],[704, 227]],[[160, 368],[19, 368]],[[152, 368],[152, 826]],[[45, 558],[152, 558],[243, 547]],[[19, 750],[944, 758]],[[717, 390],[720, 582],[730, 750]],[[573, 512],[621, 582],[998, 582]],[[477, 605],[486, 750]],[[38, 262],[186, 262]],[[707, 384],[704, 288]]];
 const MAP_WATER = [[[221, 494], [250, 502], [269, 544], [275, 582], [307, 621], [333, 640], [358, 672], [390, 698], [435, 717], [467, 736], [467, 750], [422, 746], [371, 730], [342, 710], [323, 678], [294, 662], [256, 660], [211, 654], [193, 627], [205, 605], [243, 605], [280, 621], [275, 602], [261, 570], [243, 531], [218, 507]], [[451, 760], [550, 763], [640, 769], [691, 800], [742, 838], [794, 877], [806, 904], [762, 908], [646, 904], [640, 880], [675, 864], [614, 846], [550, 816], [486, 795], [422, 782], [352, 782], [344, 769], [390, 768]]];
 const MAP_LAKE_LABEL = [621, 813];
+// The road from Attar over the lake to SEECS is closed.
+const MAP_CLOSED_ROADS = [{ points: [[243, 547], [288, 531], [298, 490]], label: [318, 532] }];
 
 
 function svgElement(name, attributes) {
@@ -126,6 +125,12 @@ const ShuttleMap = {
     MAP_ROADS.forEach(function (road) {
       background.appendChild(svgElement("polyline", { class: "map-road", points: pointsAttribute(road) }));
     });
+    MAP_CLOSED_ROADS.forEach(function (road) {
+      background.appendChild(svgElement("polyline", { class: "map-road-closed", points: pointsAttribute(road.points) }));
+      const note = svgElement("text", { class: "map-closed-label", x: road.label[0], y: road.label[1] });
+      note.textContent = "Closed";
+      background.appendChild(note);
+    });
     const lake = svgElement("text", { class: "map-water-label", x: MAP_LAKE_LABEL[0], y: MAP_LAKE_LABEL[1] });
     lake.textContent = "NUST Lake";
     background.appendChild(lake);
@@ -171,7 +176,7 @@ const ShuttleMap = {
     svg.appendChild(stops);
   },
 
-  // On narrow screens the map scrolls sideways; bring the given points into view.
+  // On narrow screens, scroll the map to the given points.
   scrollTo: function (points) {
     const box = this.svg.parentElement;
     if (box.scrollWidth <= box.clientWidth) return;

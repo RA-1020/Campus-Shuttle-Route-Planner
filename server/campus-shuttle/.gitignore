@@ -1,0 +1,5 @@
+# Local database (created by php database/seed.php)
+database/*.sqlite
+database/*.sqlite-journal
+
+.DS_Store

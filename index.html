@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Plan a golf-cart shuttle trip across NUST H-12: find the cart that gets you to class on time.">
+  <meta name="description" content="Plan a shuttle trip across NUST H-12: find the shuttle that gets you to class on time.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-  <title>Campus Shuttle — NUST golf-cart route planner</title>
+  <meta name="network-source" content="data/network.json">
+  <title>Campus Shuttle — NUST shuttle route planner</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -33,39 +34,36 @@
       <nav id="site-nav" class="site-nav" aria-label="Main">
         <ul>
           <li><a href="#plan">Plan</a></li>
+          <li><a href="#trips">My trips</a></li>
           <li><a href="#departures">Departures</a></li>
           <li><a href="#routes">Routes</a></li>
-          <li><a href="#about">About</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main id="top">
-    <!-- 1. Trip planner: the core workflow -->
+    <!-- 1. Trip planner -->
     <section id="plan" class="section plan" aria-labelledby="plan-title">
       <div class="container">
         <div class="intro">
           <h1 id="plan-title">Get to class on time.</h1>
-          <p class="lede">NUST H‑12 is too big to walk between classes. Tell the planner where you are, where you need to be and when, and it finds the golf cart to catch, with up to two changes if you need them.</p>
+          <p class="lede">Shuttle times across NUST H‑12.</p>
         </div>
 
         <div class="plan-grid">
-          <form id="plan-form" class="panel plan-form" aria-describedby="form-hint">
+          <form id="plan-form" class="panel plan-form">
             <fieldset class="trip-fields">
               <legend class="visually-hidden">Trip</legend>
-
               <div class="field">
                 <label for="from">From</label>
                 <select id="from" name="from" required>
                   <option value="">Choose a stop</option>
                 </select>
               </div>
-
               <button class="swap-button" type="button" id="swap" aria-label="Swap start and destination">
                 <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M6 3v13M6 16l-3-3M6 16l3-3M14 17V4M14 4l-3 3M14 4l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
-
               <div class="field">
                 <label for="to">To</label>
                 <select id="to" name="to" required>
@@ -75,11 +73,10 @@
               </div>
             </fieldset>
 
-            <fieldset class="segmented-field">
+            <fieldset class="day-field">
               <legend>Day</legend>
-              <div class="segmented" id="day-options">
-                <!-- filled from DAYS in app.js -->
-              </div>
+              <div class="day-picker" id="day-options"></div>
+              <p class="day-note" id="day-note" hidden></p>
             </fieldset>
 
             <fieldset class="when-fields">
@@ -98,21 +95,23 @@
               </div>
             </fieldset>
 
-            <div class="options-row">
-              <div class="field field-inline" id="early-field">
-                <label for="early">Minutes early</label>
-                <input id="early" name="early" type="number" inputmode="numeric" min="0" max="30" step="1" value="5" required>
+            <details class="more-options" id="more-options">
+              <summary><span>Options</span><span class="options-value" id="options-value"></span></summary>
+              <div class="options-row">
+                <div class="field field-inline" id="early-field">
+                  <label for="early">Minutes early</label>
+                  <input id="early" name="early" type="number" inputmode="numeric" min="0" max="30" step="1" value="5" required>
+                </div>
+                <label class="toggle" for="transfer">
+                  <input id="transfer" name="transfer" type="checkbox" role="switch" checked>
+                  <span class="toggle-track" aria-hidden="true"></span>
+                  <span>Allow changes</span>
+                </label>
               </div>
-              <label class="toggle" for="transfer">
-                <input id="transfer" name="transfer" type="checkbox" role="switch" checked>
-                <span class="toggle-track" aria-hidden="true"></span>
-                <span>Allow changes</span>
-              </label>
-            </div>
+            </details>
 
-            <p class="form-hint" id="form-hint">Carts run 7:30 am to 5:00 pm, Monday to Friday, with a break for Friday prayer. No carts at the weekend.</p>
-
-            <button class="button button-primary" type="submit">Find carts</button>
+            <button class="button button-primary" type="submit">Find shuttles</button>
+            <p class="form-hint">Mon–Fri, 7:30 am to 5 pm. Jummah break on Fridays.</p>
           </form>
 
           <section class="results" id="results" aria-labelledby="results-title" aria-live="polite">
@@ -121,10 +120,11 @@
           </section>
 
           <figure class="map-panel panel" id="map-panel">
+            <div class="network-status" id="network-status" aria-live="polite"></div>
             <div class="map-scroll" tabindex="0" aria-label="Shuttle map, scroll sideways to see all of it">
               <svg id="map" class="map" viewBox="0 0 1000 820" role="img" aria-labelledby="map-title map-desc">
-                <title id="map-title">Campus golf-cart map</title>
-                <desc id="map-desc">Map of NUST H-12 traced from the campus map, showing the golf-cart routes along the real roads and the stops they serve.</desc>
+                <title id="map-title">Campus shuttle map</title>
+                <desc id="map-desc">Map of NUST H-12 showing the shuttle routes along the real roads and the stops they serve.</desc>
               </svg>
             </div>
             <figcaption class="map-legend" id="map-legend"></figcaption>
@@ -133,14 +133,30 @@
       </div>
     </section>
 
-    <!-- 2. Live departures from one stop -->
+    <!-- 2. My trips (needs the PHP server) -->
+    <section id="trips" class="section trips" aria-labelledby="trips-title">
+      <div class="container">
+        <header class="section-head">
+          <h2 id="trips-title">My trips</h2>
+          <p>Your regular trips, one tap away.</p>
+        </header>
+        <div class="trips-empty static-note">
+          <p class="status-title">Saving trips needs the full version.</p>
+          <p class="status-text">Accounts and saved trips run on a PHP server, so they are not available on this static site. To try them, run the full version from the <code>server</code> folder:</p>
+          <pre class="static-code"><code>php database/seed.php
+php -S localhost:8000 -t public</code></pre>
+          <a class="button button-quiet" href="https://github.com/RA-1020/Campus-Shuttle-Route-Planner/tree/main/server">View the code</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Departures -->
     <section id="departures" class="section departures" aria-labelledby="departures-title">
       <div class="container">
         <header class="section-head">
           <h2 id="departures-title">Departures</h2>
-          <p>See which carts leave a stop next. The list updates every 30 seconds.</p>
+          <p>The next shuttles from any stop.</p>
         </header>
-
         <div class="board-layout">
           <form class="board-controls" id="board-form">
             <div class="field">
@@ -155,43 +171,28 @@
               </div>
             </div>
           </form>
-
           <div class="board" id="board" aria-live="polite"></div>
         </div>
       </div>
     </section>
 
-    <!-- 3. Routes and stops -->
+    <!-- 4. Routes -->
     <section id="routes" class="section routes" aria-labelledby="routes-title">
       <div class="container">
         <header class="section-head">
           <h2 id="routes-title">Routes</h2>
-          <p><span id="route-count">Five routes.</span> Search for a stop to see which carts serve it.</p>
+          <p id="route-count">Five routes.</p>
         </header>
-
         <div class="route-tools">
           <div class="field search-field">
             <label for="stop-search" class="visually-hidden">Search stops</label>
             <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <input id="stop-search" type="search" placeholder="Search stops, e.g. SEECS or Razi" autocomplete="off">
+            <input id="stop-search" type="search" placeholder="Find a stop" autocomplete="off">
           </div>
           <div class="chip-row" id="route-filter" role="group" aria-label="Filter by route"></div>
         </div>
-
         <p class="route-status" id="route-status" aria-live="polite"></p>
         <ul class="route-list" id="route-list"></ul>
-      </div>
-    </section>
-
-    <!-- 4. About: user, problem, client vs server -->
-    <section id="about" class="section about" aria-labelledby="about-title">
-      <div class="container about-grid">
-        <h2 id="about-title">About this planner</h2>
-        <div class="about-text">
-          <p>Built for students who live in a campus hostel and have a class, lab or exam in another school. Golf carts circle the campus, but at 8 am, at lunch and at 5 pm everyone needs one at once. The question is always the same: which cart do I need to catch, and will it get me there in time?</p>
-          <p>Everything you see runs in your browser. The stops, routes, carts and timetables are sample records stored in the page’s JavaScript, and nothing you type leaves your device. Timetables are worked out from each route’s lap time and the number of carts on it, with extra carts at peak times. A later version will load these records from a server so they can be updated without changing the page.</p>
-          <p class="fine-print">Sample data created for CS344 Web Engineering, Assignment 1. Stop positions follow the NUST campus map; routes, cart numbers and times are invented. Not an official NUST service.</p>
-        </div>
       </div>
     </section>
   </main>
@@ -199,7 +200,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>Campus Shuttle</p>
-      <p>Project idea 02, CS344 Web Engineering, Fall 2026</p>
+      <p>Sample data, not an official NUST service.</p>
     </div>
   </footer>
 
@@ -210,15 +211,20 @@
           <span class="journey-board"></span>
           <span class="journey-summary"></span>
         </span>
+        <span class="journey-routes"></span>
         <span class="journey-tags"></span>
       </button>
       <ol class="legs"></ol>
     </li>
   </template>
 
-  <script src="js/data.js"></script>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/network.js"></script>
   <script src="js/planner.js"></script>
   <script src="js/map.js"></script>
+  <script src="js/trips-static.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
