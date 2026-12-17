@@ -1,0 +1,152 @@
+// Loads the shuttle network and demo data.
+//   npm run seed        reset everything
+// The server also calls seedIfEmpty() on start, so a new database just works.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import mongoose from 'mongoose';
+import { Route, ServiceDay, Settings, Stop } from '../src/models/Network.js';
+import { User } from '../src/models/User.js';
+import { Trip } from '../src/models/Trip.js';
+import { Alert } from '../src/models/Alert.js';
+import { Vehicle } from '../src/models/Vehicle.js';
+import { Shift } from '../src/models/Shift.js';
+import { StopEvent } from '../src/models/StopEvent.js';
+import { StopStat } from '../src/models/StopStat.js';
+import { refreshNetwork } from '../src/live/network.js';
+import { loadFleet } from '../src/live/hub.js';
+import { pretrain } from '../src/live/pretrain.js';
+import { saveModel } from '../src/live/model.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const network = JSON.parse(fs.readFileSync(path.join(here, 'network.json'), 'utf8'));
+
+export const DEMO = {
+  admin: { name: 'Shuttle Office', email: 'admin@campus.test', password: process.env.SEED_ADMIN_PASSWORD || 'admin-demo-2026', role: 'admin' },
+  student: { name: 'Ayesha', email: 'student@campus.test', password: process.env.SEED_STUDENT_PASSWORD || 'student-demo-2026', role: 'student' },
+  driver: { name: 'Imran', email: 'driver@campus.test', password: process.env.SEED_DRIVER_PASSWORD || 'driver-demo-2026', role: 'driver' },
+};
+
+const CODES = { ring: 'RR', scholars: 'SA', luqman: 'LA', west: 'WH', lake: 'LR' };
+
+// Golf-cart shuttles: a front bench beside the driver and long benches behind,
+// each split into seat-width sensor zones.
+function benchesFor(seats) {
+  const benches = [{ label: 'Front', zones: Math.min(2, seats) }];
+  let left = seats - benches[0].zones;
+  const names = ['Middle', 'Rear', 'Back'];
+  for (let i = 0; left > 0; i++) {
+    const zones = Math.min(4, left);
+    benches.push({ label: names[i] || `Bench ${i + 2}`, zones });
+    left -= zones;
+  }
+  return benches;
+}
+
+export async function seedNetwork() {
+  await Promise.all([Stop.deleteMany({}), Route.deleteMany({}), ServiceDay.deleteMany({}), Settings.deleteMany({})]);
+  await Settings.create({ _id: 'planner', ...network.settings });
+  await Stop.insertMany(network.stops.map(({ id, ...s }) => ({ _id: id, ...s })));
+  await Route.insertMany(network.routes.map((r, i) => ({
+    _id: r.id, name: r.name, color: r.color, loop: r.loop, lapMinutes: r.lapMinutes,
+    shuttles: r.shuttles, peakShuttles: r.peakShuttles, seats: r.seats, sortOrder: i,
+    stops: r.stops.map(([stop, minutes]) => ({ stop, minutes })),
+    path: r.path.map((p) => (typeof p === 'string' ? { stop: p } : { x: p[0], y: p[1] })),
+  })));
+  await ServiceDay.insertMany(Object.entries(network.service).map(([id, d]) => ({
+    _id: id, label: d.label, first: d.first, last: d.last,
+    windows: [
+      ...d.peaks.map(([starts, ends, flow]) => ({ kind: 'peak', starts, ends, flow })),
+      ...d.pause.map(([starts, ends]) => ({ kind: 'pause', starts, ends })),
+    ],
+  })));
+}
+
+
+export async function seedDemo() {
+  await Promise.all([User.deleteMany({}), Trip.deleteMany({}), Alert.deleteMany({}), Vehicle.deleteMany({}), Shift.deleteMany({}), StopEvent.deleteMany({}), StopStat.deleteMany({})]);
+
+  const users = {};
+  for (const [key, u] of Object.entries(DEMO)) {
+    const user = new User({ name: u.name, email: u.email, role: u.role });
+    await user.setPassword(u.password);
+    users[key] = await user.save();
+  }
+  const riders = [];
+  for (const name of ['Hamza', 'Sara', 'Bilal', 'Zainab', 'Usman', 'Mariam']) {
+    const rider = new User({ name, email: `${name.toLowerCase()}@campus.test`, role: 'student' });
+    await rider.setPassword(`${name.toLowerCase()}-demo-2026`);
+    riders.push(await rider.save());
+  }
+
+  await Trip.insertMany([
+    { user: users.student._id, label: 'Monday lab', from: 'hajveri', to: 'seecs', days: ['mon', 'wed'], mode: 'arrive', time: '08:00', early: 5 },
+    { user: users.student._id, label: 'Lunch back to the hostel', from: 'nbs', to: 'zakaria', days: ['mon', 'tue', 'wed', 'thu', 'fri'], mode: 'depart', time: '13:00', early: 5 },
+    { user: users.student._id, label: 'Friday Jummah', from: 'seecs', to: 'rumi', days: ['fri'], mode: 'arrive', time: '12:45', early: 5 },
+    ...riders.map((r, i) => ({ user: r._id, label: 'Morning class', from: ['fatima', 'ayesha', 'hajveri', 'zakaria', 'maryam', 'attar'][i],
+      to: ['seecs', 'nbs', 'smme', 'seecs', 'scme', 'nbs'][i], days: ['mon', 'tue', 'wed', 'thu', 'fri'], mode: 'arrive', time: '08:30', early: 5 })),
+  ]);
+
+  const kashif = new User({ name: 'Kashif', email: 'kashif@campus.test', role: 'driver' });
+  await kashif.setPassword('kashif-demo-2026');
+  await kashif.save();
+
+  // The fleet: as many shuttles per route as run at rush hour, each with a device key.
+  const routes = await Route.find().sort('sortOrder');
+  const keys = {};
+  const vehicles = [];
+  for (const route of routes) {
+    for (let i = 1; i <= route.peakShuttles; i++) {
+      const vehicle = new Vehicle({ _id: `${CODES[route._id] || route._id.slice(0, 2).toUpperCase()}-${i}`, route: route._id, benches: benchesFor(route.seats) });
+      keys[vehicle._id] = { key: vehicle.issueKey(), route: route._id, seats: route.seats };
+      vehicles.push(vehicle);
+    }
+  }
+  vehicles.find((v) => v._id === 'SA-1').driver = kashif._id;
+  await Vehicle.insertMany(vehicles);
+  await Shift.create({ driver: kashif._id, vehicle: 'SA-1' });
+  try {
+    if (process.env.NODE_ENV !== 'test') fs.writeFileSync(path.join(here, '..', '.device-keys.json'), JSON.stringify(keys, null, 2));
+  } catch { /* read-only disk: keys can be reissued from the dashboard */ }
+
+  const now = Date.now();
+  await Alert.insertMany([
+    { title: 'Lake road closed', severity: 'info', routes: ['west'], stops: ['attar'],
+      message: 'The road from Attar over NUST Lake to SEECS is closed. West Hostels now ends at Attar; change to Ring Road at the Old Rumi blocks.',
+      startsAt: new Date(now - 14 * 86_400_000), createdBy: users.admin._id },
+    { title: 'Sports Complex stop closed for the gala', severity: 'closure', stops: ['sports'],
+      message: 'Shuttles will not stop at the Sports Complex during the sports gala.',
+      startsAt: new Date(now + 2 * 86_400_000), endsAt: new Date(now + 3 * 86_400_000), createdBy: users.admin._id },
+    { title: 'Roadworks by the Main Office', severity: 'delay', routes: ['scholars'], source: 'driver', review: 'pending', vehicle: 'SA-1',
+      message: 'One lane closed by the Main Office. Expect a few minutes extra on Scholars Avenue.',
+      startsAt: new Date(now - 10 * 60_000), createdBy: kashif._id },
+  ]);
+
+  // History: eight past service days of sensor stop events, and a trained seat model.
+  await refreshNetwork();
+  const fleet = await loadFleet();
+  const events = pretrain(fleet, { days: Number(process.env.SEED_HISTORY_DAYS) || 8 });
+  for (let i = 0; i < events.length; i += 5000) await StopEvent.insertMany(events.slice(i, i + 5000), { ordered: false });
+  await saveModel();
+  return { users: 4 + riders.length, vehicles: vehicles.length, events: events.length };
+}
+
+export async function seedIfEmpty() {
+  if (await Stop.estimatedDocumentCount() === 0) {
+    await seedNetwork();
+    await seedDemo();
+    console.log('Empty database: loaded the shuttle network and demo data.');
+  }
+}
+
+// Run directly: reset everything.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/campus-shuttle';
+  await mongoose.connect(uri);
+  await seedNetwork();
+  const demo = await seedDemo();
+  console.log(`Seeded ${network.stops.length} stops, ${network.routes.length} routes, ${demo.vehicles} shuttles, ${demo.users} users and ${demo.events} sensor stop events.`);
+  console.log('Device keys for npm run devices: server/.device-keys.json');
+  console.log(`Admin: ${DEMO.admin.email}  Driver: ${DEMO.driver.email}  Student: ${DEMO.student.email} (passwords in .env or the README)`);
+  await mongoose.disconnect();
+}

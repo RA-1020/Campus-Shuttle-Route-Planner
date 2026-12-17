@@ -1,0 +1,118 @@
+import { useMemo, useState } from 'react';
+import ShuttleMap from '../components/ShuttleMap.jsx';
+import { BenchSeats } from '../components/Seats.jsx';
+import { LoadError, RouteBadge, StatusPanel, Swatch, Tag } from '../components/ui.jsx';
+import { useLive } from '../context/LiveContext.jsx';
+import { useNetwork } from '../context/NetworkContext.jsx';
+import { useDocumentTitle } from '../hooks.js';
+import { buildDirections, formatTime, getRoutes } from '../lib/planner.js';
+import { stopName } from '../lib/journey.js';
+
+const STATUS_WORDS = { delayed: 'Running late', breakdown: 'Broken down', 'out-of-service': 'Out of service' };
+
+export function vehicleWhere(v, directions) {
+  const dir = directions.filter((d) => d.route.id === v.route)[v.dir];
+  if (!dir) return { heading: '', where: '' };
+  const here = dir.stops[v.stopIndex];
+  const next = dir.stops[Math.min(v.stopIndex + 1, dir.stops.length - 1)];
+  return { heading: dir.short, where: v.moving ? `Next: ${stopName(next)}` : `At ${stopName(here)}` };
+}
+
+function VehicleCard({ v, directions, selected, onSelect }) {
+  const route = getRoutes().find((r) => r.id === v.route);
+  const { heading, where } = vehicleWhere(v, directions);
+  const free = v.seats - v.occupied;
+  return (
+    <li>
+      <button type="button" className={`vehicle-card${selected ? ' is-selected' : ''}${v.stale ? ' is-stale' : ''}`} aria-pressed={selected} onClick={() => onSelect(selected ? null : v.id)} style={{ '--route': route?.color }}>
+        <span className="vehicle-top">
+          <span className="vehicle-id">{v.id}</span>
+          {route && <RouteBadge route={route} />}
+        </span>
+        <span className="vehicle-heading">{heading}</span>
+        <span className="vehicle-where">{where}</span>
+        <span className="vehicle-seats">
+          <span className="vehicle-free"><strong>{free}</strong> of {v.seats} free</span>
+          <BenchSeats benches={v.benches} zones={v.zones} compact />
+        </span>
+        <span className="vehicle-tags">
+          {v.stale && <Tag tone="closure">No signal</Tag>}
+          {!v.stale && v.delay >= 3 && <Tag tone="delay">{v.delay} min late</Tag>}
+          {v.status?.state && v.status.state !== 'ok' && <Tag tone="closure">{STATUS_WORDS[v.status.state]}</Tag>}
+          {v.check && <Tag>Check seats</Tag>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+export default function LivePage() {
+  useDocumentTitle('Live');
+  const net = useNetwork();
+  const live = useLive();
+  const [route, setRoute] = useState('all');
+  const [selected, setSelected] = useState(null);
+  const directions = useMemo(() => (net.status === 'ready' ? buildDirections() : []), [net.status, net.version]);
+
+  if (net.status === 'loading') return <section className="section"><div className="container"><StatusPanel kind="loading" title="Loading…" /></div></section>;
+  if (net.status === 'error') return <section className="section"><div className="container"><LoadError error={net.error} onRetry={net.reload} what="the map" /></div></section>;
+
+  const vehicles = live.vehicles.filter((v) => route === 'all' || v.route === route).sort((a, b) => a.route.localeCompare(b.route) || a.id.localeCompare(b.id));
+  const chosen = live.vehicles.find((v) => v.id === selected);
+  const clock = live.snapshot?.clock;
+  const totalFree = vehicles.filter((v) => !v.stale).reduce((a, v) => a + v.seats - v.occupied, 0);
+
+  return (
+    <section className="section live page" aria-labelledby="live-title">
+      <div className="container">
+        <header className="section-head live-head">
+          <div>
+            <h1 id="live-title">Live</h1>
+            <p>Every shuttle on the road, with free seats straight from the bench sensors.</p>
+          </div>
+          <p className={`live-pill is-${live.status}`} role="status">
+            <span className="live-dot" aria-hidden="true" />
+            {live.status === 'live' ? 'Live' : live.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
+            {clock?.demo && <span className="live-demo"> · Demo clock {formatTime(clock.minutes)}</span>}
+          </p>
+        </header>
+
+        <div className="chip-row live-filter" role="group" aria-label="Show route">
+          {[{ id: 'all', name: 'All routes' }, ...getRoutes()].map((r) => (
+            <button key={r.id} type="button" className="chip" aria-pressed={route === r.id} onClick={() => { setRoute(r.id); setSelected(null); }}>
+              {r.color && <Swatch color={r.color} />}{r.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="live-layout">
+          <figure className="map-panel panel live-map">
+            <ShuttleMap
+              vehicles={vehicles}
+              focusRoutes={chosen ? [chosen.route] : route === 'all' ? [] : [route]}
+              selectedVehicle={selected}
+              onVehicleClick={(id) => setSelected(selected === id ? null : id)}
+            />
+            <figcaption className="map-caption">Numbers on the map are free seats. Tap a shuttle for details.</figcaption>
+          </figure>
+
+          <div className="live-side">
+            {!live.snapshot && live.status !== 'unsupported' && <StatusPanel kind="loading" title="Connecting to the shuttles…" />}
+            {live.status === 'unsupported' && <StatusPanel kind="error" title="Your browser cannot show live updates." />}
+            {live.snapshot && vehicles.length === 0 && (
+              <StatusPanel kind="empty" title="No shuttles on the road." text="Shuttles run Monday to Friday, 7:30 am to 5 pm." />
+            )}
+            {vehicles.length > 0 && (
+              <>
+                <p className="live-summary"><strong>{vehicles.filter((v) => !v.stale).length}</strong> on the road · <strong>{totalFree}</strong> free seats</p>
+                <ul className="vehicle-list">
+                  {vehicles.map((v) => <VehicleCard key={v.id} v={v} directions={directions} selected={selected === v.id} onSelect={setSelected} />)}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
