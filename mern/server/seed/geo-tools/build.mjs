@@ -85,7 +85,7 @@ const SNAP_FROM = {
 };
 
 // Stops whose drop-off is on Indus Loop itself; shuttles don't turn off it there.
-const ON_LOOP = new Set(['adm', 'asab', 'iese', 'conc1', 'nbs', 'scme', 'lib', 'seecs', 'rumi']);
+const ON_LOOP = new Set(['adm', 'asab', 'iese', 'conc1', 'nbs', 'scme', 'fatima', 'lib', 'seecs', 'rumi']);
 
 // 2. Road graph: drivable campus roads only.
 const DRIVABLE = new Set(['minor', 'service', 'tertiary', 'secondary', 'primary', 'secondary_construction', 'service_construction']);
