@@ -3,13 +3,15 @@
 A website that tells a NUST H‑12 student which shuttle to catch to reach class on time,
 built in three stages. All three are kept in this repository.
 
-| Stage | What it is | Where | Tag | Run or view |
-|---|---|---|---|---|
-| 1 | Static HTML, CSS and JavaScript | repository root | `v1-static` | https://ra-1020.github.io/Campus-Shuttle-Route-Planner/ (now a static build of stage 2's design) |
-| 2 | PHP, PDO, SQLite and Fetch, with saved trips | [`server/`](server/) | `v2-php` | [server/README.md](server/README.md) |
-| 3 | **React, Express and MongoDB**, real time: live seats from bench sensors, a seat model, drivers and admin approvals | [`mern/`](mern/) | `v3-mern` | **https://campus-shuttle-snud.onrender.com** · [mern/README.md](mern/README.md) |
+| Assignment | What it is | Where | Starts at | Final version | Run or view |
+|---|---|---|---|---|---|
+| 1 | Static HTML, CSS and JavaScript | repository root | `a1-start` (adc2db2) | `v1-static` | https://ra-1020.github.io/Campus-Shuttle-Route-Planner/ (now a static build of assignment 2's design) |
+| 2 | PHP, PDO, SQLite and Fetch, with saved trips | [`server/`](server/) | `a2-start` (426c91e) | `v2-php` | [server/README.md](server/README.md) |
+| 3 | **React, Express and MongoDB**, real time: live seats from bench sensors, a seat model, drivers and admin approvals, and a street map with follow mode | [`mern/`](mern/) | `a3-start` (7d550f6) | `v3-mern` | **https://campus-shuttle-snud.onrender.com** · [mern/README.md](mern/README.md) |
 
-**Start with [mern/README.md](mern/README.md)** for the final version. The rest of this page describes stage 1.
+Each assignment's commits run from its `aN-start` tag up to its final tag, and each final version is also a [release](https://github.com/RA-1020/Campus-Shuttle-Route-Planner/releases).
+
+**Start with [mern/README.md](mern/README.md)** for the final version. The rest of this page describes assignment 1.
 
 ![Trip planner on desktop with a journey highlighted on the map](docs/screenshots/desktop-journey.png)
 
