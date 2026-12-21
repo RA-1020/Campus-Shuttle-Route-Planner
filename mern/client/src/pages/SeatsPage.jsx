@@ -1,4 +1,19 @@
 import { useMemo, useState } from 'react';
+
+// A card that opens and closes. `always` stays visible when it is closed.
+function Disclosure({ title, teaser, always, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details className="panel disclosure" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className="disclosure-title">{title}</span>
+        {teaser && <span className="disclosure-teaser">{teaser}</span>}
+        {always && <span className="disclosure-always">{always}</span>}
+      </summary>
+      {children}
+    </details>
+  );
+}
 import { LoadError, RouteBadge, Segmented, Skeleton, StatusPanel, Swatch } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
@@ -76,50 +91,41 @@ export default function SeatsPage() {
           <p>Measured by sensors in every bench, not by guesswork.</p>
         </header>
 
-        <div className="seats-info">
-          <details className="panel disclosure">
-            <summary>
-              <span className="disclosure-title">How it works</span>
-              <span className="disclosure-teaser">Bench sensors, live readings, a model that learns</span>
-            </summary>
-            <ol className="explain-steps">
-              <li><strong>Bench sensors.</strong> Each bench has a pressure strip split into seat-width zones, with a cushion added on plastic benches. A zone counts as taken after a few seconds of steady weight, so bumps do not count.</li>
-              <li><strong>Live readings.</strong> A small box on each shuttle sends the zones and its position every few seconds. Load cells catch bags left on a seat.</li>
-              <li><strong>The seat model.</strong> From every stop it learns how many riders usually get off and on, and estimates the seats left when a shuttle reaches you.</li>
-            </ol>
-            <p className="side-text">Riders cannot edit any of this, so nobody can mark a shuttle full as a joke.</p>
-          </details>
+        <div className="trips-layout seats-layout">
+          <div className="trips-side seats-side">
+            <Disclosure title="How it works" teaser="Bench sensors, live readings, a model that learns" defaultOpen>
+              <ol className="explain-steps">
+                <li><strong>Bench sensors.</strong> Each bench has a pressure strip split into seat-width zones, with a cushion added on plastic benches. A zone counts as taken after a few seconds of steady weight, so bumps do not count.</li>
+                <li><strong>Live readings.</strong> A small box on each shuttle sends the zones and its position every few seconds. Load cells catch bags left on a seat.</li>
+                <li><strong>The seat model.</strong> From every stop it learns how many riders usually get off and on, and estimates the seats left when a shuttle reaches you.</li>
+              </ol>
+              <p className="side-text">Riders cannot edit any of this, so nobody can mark a shuttle full as a joke.</p>
+            </Disclosure>
 
-          <details className="panel disclosure">
-            <summary>
-              <span className="disclosure-title">Model accuracy</span>
-              <span className="disclosure-teaser">
-                {m && m.n > 0 ? <>Off by <strong>±{m.mae.toFixed(1)}</strong> seats, against ±{m.baselineMae.toFixed(1)} from the timetable</> : model.error ? 'Not available right now' : 'Loading…'}
-              </span>
-            </summary>
-            {model.error && <LoadError error={model.error} onRetry={model.reload} what="the model" />}
-            {m && m.n > 0 && (
-              <ul className="model-stats">
-                <li><span className="stat-value">±{m.mae.toFixed(1)}</span><span className="stat-label">seats off on average, forecasting three stops ahead</span></li>
-                <li><span className="stat-value">±{m.baselineMae.toFixed(1)}</span><span className="stat-label">with the timetable alone</span></li>
-              </ul>
-            )}
-            {m && m.n === 0 && <p className="status-text">Still learning. Accuracy appears after the first few runs.</p>}
-            <h3 className="explain-heading">How the estimate is made</h3>
-            <ol className="explain-steps">
-              <li><strong>It learns two numbers per stop</strong>, for each direction, day type and half hour: the share of riders who get off there, and how many get on.</li>
-              <li><strong>It rolls the shuttle forward.</strong> Say a shuttle has 8 riders and the next stop usually sees a quarter get off and 3 get on: about 8 × 0.75 + 3 = 9 riders leave it. Repeat for each stop up to yours.</li>
-              <li><strong>At your stop, riders get off first.</strong> If 40% usually get off there, 9 × 0.6 ≈ 5.4 stay, so about 4.6 seats are free when the doors open.</li>
-              <li><strong>It carries the uncertainty too</strong>, and turns it into the chance that at least one seat is free.</li>
-            </ol>
-            <p className="side-text">
-              Every forecast is checked against what the sensors saw when the shuttle arrived, before the model learns from it.
-              {m && m.n > 0 ? ` These figures cover the last ${m.n} forecasts.` : ''}
-            </p>
-          </details>
-        </div>
+            <Disclosure
+              title="Model accuracy"
+              teaser={m && m.n > 0 ? `Forecasting three stops ahead, last ${m.n} forecasts` : model.error ? 'Not available right now' : 'Loading…'}
+              always={m && m.n > 0 && (
+                <ul className="model-stats">
+                  <li><span className="stat-value">±{m.mae.toFixed(1)}</span><span className="stat-label">seats off with the model</span></li>
+                  <li><span className="stat-value">±{m.baselineMae.toFixed(1)}</span><span className="stat-label">with the timetable alone</span></li>
+                </ul>
+              )}
+            >
+              {model.error && <LoadError error={model.error} onRetry={model.reload} what="the model" />}
+              {m && m.n === 0 && <p className="status-text">Still learning. Accuracy appears after the first few runs.</p>}
+              <h3 className="explain-heading">How the estimate is made</h3>
+              <ol className="explain-steps">
+                <li><strong>It learns two numbers per stop</strong>, for each direction, day type and half hour: the share of riders who get off there, and how many get on.</li>
+                <li><strong>It rolls the shuttle forward.</strong> Say a shuttle has 8 riders and the next stop usually sees a quarter get off and 3 get on: about 8 × 0.75 + 3 = 9 riders leave it. Repeat for each stop up to yours.</li>
+                <li><strong>At your stop, riders get off first.</strong> If 40% usually get off there, 9 × 0.6 ≈ 5.4 stay, so about 4.6 seats are free when the doors open.</li>
+                <li><strong>It carries the uncertainty too</strong>, and turns it into the chance that at least one seat is free.</li>
+              </ol>
+              <p className="side-text">Every forecast is checked against what the sensors saw when the shuttle arrived, before the model learns from it.</p>
+            </Disclosure>
+          </div>
 
-        <div className="seats-main">
+          <div className="trips-main">
             <div className="summary-head">
               <h2 className="side-title">When shuttles fill up</h2>
               <Segmented label="Period" value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />
@@ -155,6 +161,7 @@ export default function SeatsPage() {
                 </ul>
               </>
             )}
+          </div>
         </div>
       </div>
     </section>

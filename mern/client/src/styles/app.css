@@ -2110,6 +2110,162 @@ body,
 
 /* ---------- Seats page: collapsible cards ---------- */
 
+.seats-side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.disclosure {
+  padding: 0;
+  overflow: hidden;
+}
+
+.disclosure summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 20px 24px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure summary::after {
+  content: "";
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 0.2s ease;
+}
+
+.disclosure[open] summary::after {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+
+.disclosure summary:hover .disclosure-title {
+  color: var(--accent-text);
+}
+
+.disclosure summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: var(--radius-panel);
+}
+
+.disclosure-title {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.disclosure-teaser {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.disclosure > :not(summary) {
+  margin-inline: 24px;
+}
+
+.disclosure > :last-child {
+  margin-bottom: 24px;
+}
+
+.disclosure > :not(summary) + * {
+  margin-top: 14px;
+}
+
+.disclosure-always {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+}
+
+.disclosure-always .model-stats {
+  margin: 0;
+}
+
+.explain-heading {
+  font-size: 1rem;
+  margin-top: 22px !important;
+}
+
+@media (min-width: 900px) {
+  .seats-layout {
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  }
+}
+
+/* ---------- Theme menu ---------- */
+
+.theme-menu {
+  position: relative;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.icon-button:hover,
+.icon-button[aria-expanded="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.icon-button svg,
+.theme-option svg {
+  width: 19px;
+  height: 19px;
+}
+
+.theme-popover {
+  min-width: 210px;
+}
+
+.account-popover .theme-option {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-option small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+.theme-check {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Colours ease across when the theme changes. */
+body,
+.panel,
+.site-header {
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* ---------- Seats page: collapsible cards ---------- */
+
 .seats-info {
   display: grid;
   gap: 12px;
@@ -2201,4 +2357,45 @@ body,
 .heatmap tbody th,
 .heatmap thead th:first-child {
   width: 1%;
+}
+
+.disclosure {
+  display: block;
+}
+
+.disclosure[open] summary {
+  padding-bottom: 12px;
+}
+
+.seats-layout .route-scores {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+
+.route-score-word {
+  white-space: nowrap;
+}
+
+/* Wide content (the heatmap) scrolls inside its card instead of widening the page. */
+.seats-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.seats-layout > * {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .seats-layout {
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .seats-layout .route-scores {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.heatmap-scroll {
+  position: relative;
 }
