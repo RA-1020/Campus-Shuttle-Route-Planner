@@ -17,9 +17,14 @@ import { refreshNetwork } from '../src/live/network.js';
 import { loadFleet } from '../src/live/hub.js';
 import { pretrain } from '../src/live/pretrain.js';
 import { saveModel } from '../src/live/model.js';
+import { checkGeo, withGeo } from './geo-check.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const network = JSON.parse(fs.readFileSync(path.join(here, 'network.json'), 'utf8'));
+const baseNetwork = JSON.parse(fs.readFileSync(path.join(here, 'network.json'), 'utf8'));
+// Street-map coordinates live in geo.json (from OpenStreetMap, checked by geo-check.js).
+const geoFile = path.join(here, 'geo.json');
+const geo = fs.existsSync(geoFile) ? JSON.parse(fs.readFileSync(geoFile, 'utf8')) : null;
+const network = geo ? withGeo(baseNetwork, geo) : baseNetwork;
 
 export const DEMO = {
   admin: { name: 'Shuttle Office', email: 'admin@campus.test', password: process.env.SEED_ADMIN_PASSWORD || 'admin-demo-2026', role: 'admin' },
@@ -52,6 +57,7 @@ export async function seedNetwork() {
     shuttles: r.shuttles, peakShuttles: r.peakShuttles, seats: r.seats, sortOrder: i,
     stops: r.stops.map(([stop, minutes]) => ({ stop, minutes })),
     path: r.path.map((p) => (typeof p === 'string' ? { stop: p } : { x: p[0], y: p[1] })),
+    ...(r.geoPath && { geoPath: r.geoPath.map((p) => (typeof p === 'string' ? { stop: p } : { lng: p[0], lat: p[1] })) }),
   })));
   await ServiceDay.insertMany(Object.entries(network.service).map(([id, d]) => ({
     _id: id, label: d.label, first: d.first, last: d.last,
@@ -129,6 +135,24 @@ export async function seedDemo() {
   for (let i = 0; i < events.length; i += 5000) await StopEvent.insertMany(events.slice(i, i + 5000), { ordered: false });
   await saveModel();
   return { users: 4 + riders.length, vehicles: vehicles.length, events: events.length };
+}
+
+// Brings an existing database's street-map coordinates up to date with geo.json,
+// so a deployed app gets the map without being reseeded. Safe to run every start.
+export async function syncGeo(data = geo) {
+  if (!data) return { updated: false, reason: 'no geo.json' };
+  const problems = checkGeo(baseNetwork, data);
+  if (problems.length) {
+    console.warn(`Street map geodata skipped (${problems.length} problems):`, problems.slice(0, 5).join('; '));
+    return { updated: false, problems };
+  }
+  const stopOps = Object.entries(data.stops).map(([id, [lng, lat]]) => ({ updateOne: { filter: { _id: id }, update: { $set: { lng, lat } } } }));
+  const routeOps = Object.entries(data.routes).map(([id, p]) => ({
+    updateOne: { filter: { _id: id }, update: { $set: { geoPath: p.map((e) => (typeof e === 'string' ? { stop: e } : { lng: e[0], lat: e[1] })) } } },
+  }));
+  await Stop.bulkWrite(stopOps);
+  await Route.bulkWrite(routeOps);
+  return { updated: true };
 }
 
 export async function seedIfEmpty() {

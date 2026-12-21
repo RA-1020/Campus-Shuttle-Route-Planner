@@ -11,6 +11,7 @@ export function routeToJson(r) {
     shuttles: r.shuttles, peakShuttles: r.peakShuttles, seats: r.seats,
     stops: r.stops.map((s) => [s.stop, s.minutes]),
     path: r.path.map((p) => (p.stop ? p.stop : [p.x, p.y])),
+    ...(r.geoPath?.length && { geoPath: r.geoPath.map((p) => (p.stop ? p.stop : [p.lng, p.lat])) }),
   };
 }
 

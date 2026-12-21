@@ -23,6 +23,7 @@ how many seats will be left further along the route.
   - *Drivers* start a shift on a shuttle and set its status (late, broken down, out of service). The driver screen locks while the shuttle is moving. Drivers can also propose alerts.
   - *Admins* approve or reject driver proposals, post alerts, manage the fleet and device keys, and change roles.
 - **Delays are detected automatically** by comparing each shuttle's position with its timetable run. Closures from approved alerts are applied to planning straight away.
+- **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads, a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
 - **Light, dark or automatic theme**, remembered on each device.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
@@ -133,6 +134,7 @@ cover normal and refused operations:
   - proposals stay hidden until approved, and only admins can approve;
   - a proposal cannot be approved twice (409), and rejected ones never go public;
 - **admin:** dashboard and timetable edits are admin-only, fleet validation, promoting a user, an admin cannot demote themself.
+- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, no leg faster than 45 km/h), bad geodata is refused at startup without touching what was stored, and the security policy allows only the map host.
 
 To run against a real throwaway database instead, set `TEST_MONGODB_URI`. The tests drop that database.
 
@@ -174,14 +176,15 @@ before saving), so a bad value is caught with a clear message rather than a data
 - Every request body is validated on the server. Search input is escaped before it is used in a regular expression.
 - Helmet sets a strict Content Security Policy and other headers. Bodies over 20 KB are refused.
 - Secrets only come from environment variables.
+- The only outside host the browser may contact is `tiles.openfreemap.org`, for map tiles.
 
 ## Project layout
 
 ```
 mern/
   shared/            the trip planner (from Assignment 2), used by browser and server
-  client/            React + Vite
-    src/lib/         map geometry, wording
+  client/            React + Vite (MapLibre GL for the street map)
+    src/lib/         diagram and street geometry, wording
     src/components/  layout, map, journey list, trip form, shared UI
     src/pages/       one file per page
   server/            Express + Mongoose
@@ -189,7 +192,8 @@ mern/
     src/routes/      REST endpoints
     src/middleware/  sessions, CSRF, roles, errors
     src/live/        duty schedule, sensor simulator, seat model, live hub
-    seed/            network data, demo data and sensor history
+    seed/            network data, street geodata, demo data and sensor history
+    seed/geo-tools/  scripts that built the street geodata from OpenStreetMap
     sim/             device simulator that sends readings over HTTP
     tests/           API tests
   docs/              API reference, hardware design, seat model, screenshots
@@ -206,3 +210,5 @@ All three stages are kept in this repository:
 | Assignment 3: React, Express, MongoDB | `mern/` | `v3-mern` |
 
 Sample data, not an official NUST service.
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Map tiles from [OpenFreeMap](https://openfreemap.org).

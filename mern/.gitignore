@@ -7,3 +7,4 @@ coverage/
 .DS_Store
 *.log
 .device-keys.json
+server/seed/geo-tools/.cache/

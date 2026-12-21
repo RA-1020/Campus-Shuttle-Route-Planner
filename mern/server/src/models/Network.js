@@ -11,6 +11,9 @@ const stopSchema = new Schema({
   kind: { type: String, enum: STOP_KINDS, required: true },
   x: { type: Number, required: true, min: 0, max: 1000 },
   y: { type: Number, required: true, min: 0, max: 820 },
+  // Real position for the street map (optional: the diagram works without it).
+  lng: { type: Number, min: -180, max: 180 },
+  lat: { type: Number, min: -90, max: 90 },
   label: { type: String, required: true },
   mapName: String,
   extraLabel: { text: String, side: String },
@@ -31,6 +34,8 @@ const routeSchema = new Schema({
   stops: { type: [{ _id: false, stop: { type: String, ref: 'Stop', required: true }, minutes: { type: Number, min: 0, required: true } }],
     validate: [(v) => v.length >= 2, 'A route needs at least two stops.'] },
   path: [{ _id: false, stop: { type: String, ref: 'Stop' }, x: Number, y: Number }],
+  // The same route along the real roads: stops and [lng, lat] road points.
+  geoPath: [{ _id: false, stop: { type: String, ref: 'Stop' }, lng: { type: Number, min: -180, max: 180 }, lat: { type: Number, min: -90, max: 90 } }],
 }, { versionKey: false, timestamps: true });
 
 // service_windows are embedded in each service day.

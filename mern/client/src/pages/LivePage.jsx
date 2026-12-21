@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import ShuttleMap from '../components/ShuttleMap.jsx';
+import useMapFlip from '../components/MapFlip.jsx';
+import { hasGeo } from '../lib/geo.js';
 import { BenchSeats } from '../components/Seats.jsx';
 import { LoadError, RouteBadge, StatusPanel, Swatch, Tag } from '../components/ui.jsx';
 import { useLive } from '../context/LiveContext.jsx';
@@ -64,6 +66,8 @@ export default function LivePage() {
   const live = useLive();
   const [route, setRoute] = useState('all');
   const [selected, setSelected] = useState(null);
+  const [follow, setFollow] = useState(false);
+  const flip = useMapFlip({ available: net.status === 'ready' && hasGeo(net.network) });
   const directions = useMemo(() => (net.status === 'ready' ? buildDirections() : []), [net.status, net.version]);
 
   if (net.status === 'loading') return <section className="section"><div className="container"><StatusPanel kind="loading" title="Loading…" /></div></section>;
@@ -99,13 +103,36 @@ export default function LivePage() {
 
         <div className="live-layout">
           <figure className="map-panel panel live-map">
-            <ShuttleMap
-              vehicles={vehicles}
-              focusRoutes={chosen ? [chosen.route] : route === 'all' ? [] : [route]}
-              selectedVehicle={selected}
-              onVehicleClick={(id) => setSelected(selected === id ? null : id)}
-            />
-            <figcaption className="map-caption">Numbers on the map are free seats. Tap a shuttle for details.</figcaption>
+            <div className="map-toolbar">
+              {flip.switcher}
+              {flip.showingMap && follow && chosen ? (
+                <span className="follow-pill">
+                  Following {chosen.id}
+                  <button type="button" aria-label="Stop following" onClick={() => setFollow(false)}>×</button>
+                </span>
+              ) : (
+                <span className="map-hint">{flip.showingMap ? 'Tap a shuttle to ride along.' : 'Numbers are free seats. Tap a shuttle for details.'}</span>
+              )}
+            </div>
+            {flip.render(
+              <ShuttleMap
+                vehicles={vehicles}
+                focusRoutes={chosen ? [chosen.route] : route === 'all' ? [] : [route]}
+                selectedVehicle={selected}
+                onVehicleClick={(id) => setSelected(selected === id ? null : id)}
+              />,
+              {
+                vehicles,
+                focusRoutes: chosen ? [chosen.route] : route === 'all' ? [] : [route],
+                closedRoutes: net.activeAlerts.filter((a) => a.severity === 'closure').flatMap((a) => a.routes),
+                closedStops: net.activeAlerts.filter((a) => a.severity === 'closure').flatMap((a) => a.stops),
+                selectedVehicle: selected,
+                follow: follow && Boolean(chosen),
+                onVehicleClick: (id) => { setSelected(id); setFollow(true); },
+                onFollowEnd: () => setFollow(false),
+                label: 'Street map of the campus with live shuttles',
+              },
+            )}
           </figure>
 
           <div className="live-side">
@@ -122,7 +149,7 @@ export default function LivePage() {
               <>
                 <p className="live-summary"><strong>{vehicles.filter((v) => !v.stale).length}</strong> on the road · <strong>{totalFree}</strong> free seats</p>
                 <ul className="vehicle-list">
-                  {vehicles.map((v) => <VehicleCard key={v.id} v={v} directions={directions} selected={selected === v.id} onSelect={setSelected} />)}
+                  {vehicles.map((v) => <VehicleCard key={v.id} v={v} directions={directions} selected={selected === v.id} onSelect={(id) => { setSelected(id); setFollow(Boolean(id) && flip.showingMap); }} />)}
                 </ul>
               </>
             )}

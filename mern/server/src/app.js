@@ -18,6 +18,8 @@ import adminRoutes from './routes/admin.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, '../../client/dist');
 
+const MAP_HOSTS = ['https://tiles.openfreemap.org'];
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -27,10 +29,14 @@ export function createApp() {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
+        // The street map draws in a web worker (blob:) and loads styles, tiles,
+        // fonts and icons from OpenFreeMap. Nothing else is allowed out.
+        imgSrc: ["'self'", 'data:', 'blob:', ...MAP_HOSTS],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
-        connectSrc: ["'self'"],
+        workerSrc: ["'self'", 'blob:'],
+        childSrc: ["'self'", 'blob:'],
+        connectSrc: ["'self'", ...MAP_HOSTS],
         frameAncestors: ["'none'"],
       },
     },

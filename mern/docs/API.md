@@ -39,7 +39,7 @@ office). Only an admin can change someone's role.
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/network` | anyone | Stops, routes, service days and planner settings (same shape as Assignment 2) |
+| GET | `/network` | anyone | Stops, routes, service days and planner settings (same shape as Assignment 2). Each stop also has `lng` and `lat`, and each route a `geoPath`: its stop ids in order with `[lng, lat]` road points between them, for the street map |
 | PATCH | `/routes/:id` | admin | `{ shuttles?, peakShuttles?, seats? }`. Rush-hour count may not be below normal |
 
 ## Saved trips (owner only)

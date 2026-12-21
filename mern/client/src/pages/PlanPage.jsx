@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ShuttleMap from '../components/ShuttleMap.jsx';
+import useMapFlip from '../components/MapFlip.jsx';
+import { hasGeo } from '../lib/geo.js';
 import JourneyList from '../components/JourneyList.jsx';
 import { DayPicker, Field, StatusPanel, StopOptions, Swatch, Toggle, LoadError } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
@@ -55,7 +57,9 @@ export default function PlanPage() {
   const results = useRef(null);
   const searched = params.has('from') && params.has('to');
   const ready = net.status === 'ready';
+  const flip = useMapFlip({ available: ready && hasGeo(net.network) });
 
+  const marked = useMemo(() => ({ ...(form.from ? { [form.from]: 'from' } : {}), ...(form.to ? { [form.to]: 'to' } : {}) }), [form.from, form.to]);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   // Re-plan when the URL, the network, or the alerts change.
@@ -274,14 +278,29 @@ export default function PlanPage() {
           <figure className="map-panel panel">
             {ready ? (
               <>
-                <ShuttleMap
-                  journey={legendRoute ? null : journey}
-                  focusRoutes={legendRoute ? [legendRoute] : []}
-                  closedRoutes={closedRoutes}
-                  closedStops={closedStops}
-                  marked={{ ...(form.from ? { [form.from]: 'from' } : {}), ...(form.to ? { [form.to]: 'to' } : {}) }}
-                  onStopClick={onStopClick}
-                />
+                <div className="map-toolbar">
+                  {flip.switcher}
+                  <span className="map-hint">Tap two stops to plan.</span>
+                </div>
+                {flip.render(
+                  <ShuttleMap
+                    journey={legendRoute ? null : journey}
+                    focusRoutes={legendRoute ? [legendRoute] : []}
+                    closedRoutes={closedRoutes}
+                    closedStops={closedStops}
+                    marked={marked}
+                    onStopClick={onStopClick}
+                  />,
+                  {
+                    journey: legendRoute ? null : journey,
+                    focusRoutes: legendRoute ? [legendRoute] : [],
+                    closedRoutes,
+                    closedStops,
+                    marked,
+                    onStopClick,
+                    label: 'Street map of the campus shuttle routes',
+                  },
+                )}
                 <figcaption className="map-legend">
                   <ul className="legend-list">
                     {getRoutes().map((route) => (

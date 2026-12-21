@@ -2399,3 +2399,279 @@ body,
 .heatmap-scroll {
   position: relative;
 }
+
+/* ---------- Diagram / Map page turn ---------- */
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.map-switch .segment:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.segment-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.flip {
+  position: relative;
+  perspective: 2200px;
+  perspective-origin: 50% -20%;
+  border-radius: 14px;
+}
+
+.flip-face {
+  background: var(--face-bg, var(--bg));
+  border-radius: 14px;
+  transform-origin: 50% 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.plan .flip-face {
+  --face-bg: var(--surface);
+}
+
+.flip-diagram {
+  position: relative;
+  z-index: 2;
+}
+
+.flip-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.is-map .flip-map {
+  z-index: 2;
+}
+
+.is-map .flip-diagram {
+  visibility: hidden;
+}
+
+/* The page: shading on the turning face sells the depth. */
+.flip-diagram::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.35));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.is-turning .flip-diagram {
+  z-index: 3;
+  visibility: visible;
+  will-change: transform;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.18);
+}
+
+.is-turning.to-map .flip-diagram {
+  animation: page-lift 0.7s cubic-bezier(0.55, 0.05, 0.6, 1) forwards;
+}
+
+.is-turning.to-map .flip-diagram::after {
+  animation: page-shade 0.7s ease-in forwards;
+}
+
+.is-turning.to-diagram .flip-diagram {
+  animation: page-drop 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+.is-turning.to-diagram .flip-diagram::after {
+  animation: page-shade 0.7s ease-out reverse forwards;
+}
+
+.is-turning .flip-map {
+  animation: page-under 0.7s ease-out;
+}
+
+.is-turning.to-diagram .flip-map {
+  animation-direction: reverse;
+}
+
+@keyframes page-lift {
+  from { transform: rotateX(0deg); }
+  to { transform: rotateX(100deg); }
+}
+
+@keyframes page-drop {
+  from { transform: rotateX(100deg); }
+  to { transform: rotateX(0deg); }
+}
+
+@keyframes page-shade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes page-under {
+  from { transform: scale(0.985); filter: brightness(0.85); }
+  to { transform: none; filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-turning.to-map .flip-diagram { animation: fade-out 0.2s forwards; }
+  .is-turning.to-diagram .flip-diagram { animation: fade-in 0.2s forwards; }
+  .is-turning .flip-map,
+  .is-turning .flip-diagram::after { animation: none; }
+}
+
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
+
+.flip-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--face-bg, var(--bg));
+}
+
+/* ---------- Street map ---------- */
+
+.geo-map {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.geo-map .maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+
+.geo-vehicle {
+  --route: var(--accent);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--route);
+  color: #fff;
+  font: 700 14px/1 var(--font, system-ui);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 0.2s ease, opacity 0.3s ease;
+}
+
+.geo-vehicle:hover,
+.geo-vehicle.is-selected {
+  transform: scale(1.18);
+  z-index: 5;
+}
+
+.geo-vehicle.is-selected {
+  border-color: var(--ink);
+}
+
+.geo-vehicle.is-full .geo-vehicle-seats {
+  opacity: 0.75;
+}
+
+.geo-vehicle.is-stale {
+  opacity: 0.4;
+}
+
+.geo-vehicle-seats {
+  position: relative;
+  z-index: 1;
+}
+
+/* A small arrow on the rim shows which way the shuttle is driving. */
+.geo-vehicle-arrow {
+  position: absolute;
+  inset: -9px;
+  transform: rotate(var(--heading, 0deg));
+  pointer-events: none;
+}
+
+.geo-vehicle-arrow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 7px solid var(--route);
+}
+
+.follow-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.follow-pill button {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* MapLibre's stylesheet loads later and sets position: relative on the map box;
+   this keeps the map filling its page in the flip. */
+.flip-map .geo-map.maplibregl-map {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+.map-toolbar .follow-pill {
+  position: static;
+  box-shadow: none;
+  background: var(--surface);
+}
+
+.map-hint {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+@media (max-width: 600px) {
+  .geo-vehicle {
+    width: 26px;
+    height: 26px;
+    border-width: 2px;
+    font-size: 12px;
+  }
+}
