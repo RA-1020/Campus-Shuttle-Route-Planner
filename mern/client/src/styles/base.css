@@ -424,6 +424,25 @@ legend,
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* Safari (Mac and iPhone) draws the time inside its own box and pins it to the top of a
+   48px field. Giving every inner layer the field's line height puts it back in the middle;
+   Chrome and Firefox already centre it and are unaffected. */
+.field input[type="time"] {
+  line-height: 46px;
+}
+
+.field input[type="time"]::-webkit-date-and-time-value {
+  margin: 0;
+  min-height: 46px;
+  line-height: 46px;
+  text-align: left;
+}
+
+.field input[type="time"]::-webkit-datetime-edit {
+  padding: 0;
+  line-height: 46px;
+}
+
 .field select {
   appearance: none;
   -webkit-appearance: none;
