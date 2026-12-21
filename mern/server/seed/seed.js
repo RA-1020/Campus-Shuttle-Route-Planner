@@ -89,7 +89,7 @@ export async function seedDemo() {
     { user: users.student._id, label: 'Monday lab', from: 'hajveri', to: 'seecs', days: ['mon', 'wed'], mode: 'arrive', time: '08:00', early: 5 },
     { user: users.student._id, label: 'Lunch back to the hostel', from: 'nbs', to: 'zakaria', days: ['mon', 'tue', 'wed', 'thu', 'fri'], mode: 'depart', time: '13:00', early: 5 },
     { user: users.student._id, label: 'Friday Jummah', from: 'seecs', to: 'rumi', days: ['fri'], mode: 'arrive', time: '12:45', early: 5 },
-    ...riders.map((r, i) => ({ user: r._id, label: 'Morning class', from: ['fatima', 'ayesha', 'hajveri', 'zakaria', 'maryam', 'attar'][i],
+    ...riders.map((r, i) => ({ user: r._id, label: 'Morning class', from: ['fatima', 'ayesha', 'hajveri', 'zakaria', 'maryam', 'liaquat'][i],
       to: ['seecs', 'nbs', 'smme', 'seecs', 'scme', 'nbs'][i], days: ['mon', 'tue', 'wed', 'thu', 'fri'], mode: 'arrive', time: '08:30', early: 5 })),
   ]);
 
@@ -117,14 +117,14 @@ export async function seedDemo() {
 
   const now = Date.now();
   await Alert.insertMany([
-    { title: 'Lake road closed', severity: 'info', routes: ['west'], stops: ['attar'],
-      message: 'The road from Attar over NUST Lake to SEECS is closed. West Hostels now ends at Attar; change to Ring Road at the Old Rumi blocks.',
+    { title: 'Lake road closed', severity: 'info', routes: ['west'], stops: ['liaquat'],
+      message: 'The road from the Attar hostels over NUST Lake to SEECS is closed. West Hostels now ends at Hajveri; change to Ring Road at Fatima Hostels (old Rumi blocks).',
       startsAt: new Date(now - 14 * 86_400_000), createdBy: users.admin._id },
     { title: 'Sports Complex stop closed for the gala', severity: 'closure', stops: ['sports'],
       message: 'Shuttles will not stop at the Sports Complex during the sports gala.',
       startsAt: new Date(now + 2 * 86_400_000), endsAt: new Date(now + 3 * 86_400_000), createdBy: users.admin._id },
     { title: 'Roadworks by the Main Office', severity: 'delay', routes: ['scholars'], source: 'driver', review: 'pending', vehicle: 'SA-1',
-      message: 'One lane closed by the Main Office. Expect a few minutes extra on Scholars Avenue.',
+      message: 'One lane closed by the Main Office. Expect a few minutes extra on the Gate 2 Link.',
       startsAt: new Date(now - 10 * 60_000), createdBy: kashif._id },
   ]);
 
@@ -155,9 +155,15 @@ export async function syncGeo(data = geo) {
   return { updated: true };
 }
 
-// Stops that were merged or removed when the routes moved onto the real roads (layout 2),
+// Stops that were merged or removed when the routes moved onto the real roads (layouts 2 and 3),
 // and the stop that now serves their riders.
-const REPLACED_STOPS = { conc2: 'seecs', office: 'conc3' };
+const REPLACED_STOPS = { conc2: 'seecs', office: 'conc3', igis: 'iese', attar: 'liaquat' };
+// Names that changed with them, so older alert messages still read right.
+const RENAMED_TEXT = [
+  ['West Hostels now ends at Attar', 'West Hostels now ends at Hajveri'],
+  ['the Old Rumi blocks', 'Fatima Hostels (old Rumi blocks)'],
+  ['on Scholars Avenue', 'on the Gate 2 Link'],
+];
 
 // Brings an existing database's stops and routes up to the current edition of network.json
 // (its settings.layoutVersion), so the deployed app changes without losing users, trips,
@@ -184,6 +190,10 @@ export async function syncLayout() {
     await Alert.updateMany({ stops: old }, { $set: { 'stops.$[s]': now } }, { arrayFilters: [{ s: old }] });
   }
   await Trip.deleteMany({ $expr: { $eq: ['$from', '$to'] } }); // a trip whose two ends were merged
+  for (const alert of await Alert.find({ $or: RENAMED_TEXT.map(([old]) => ({ message: { $regex: old } })) })) {
+    alert.message = RENAMED_TEXT.reduce((text, [old, now]) => text.replaceAll(old, now), alert.message);
+    await alert.save();
+  }
   await Stop.deleteMany({ _id: { $nin: ids } });
   await Settings.updateOne({ _id: 'planner' }, { $set: { ...network.settings } }, { upsert: true });
   console.log(`Network layout updated to edition ${wanted}.`);

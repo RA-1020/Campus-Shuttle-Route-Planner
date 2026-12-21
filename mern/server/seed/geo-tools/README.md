@@ -13,11 +13,11 @@ node build.mjs --retime                         # also sets the timetable minute
 
 How `build.mjs` works:
 
-1. Each stop is tied to its building in OpenStreetMap (`ANCHORS`). Admin Block and Exam Hall are not in OSM; their positions were marked on the map by a student who uses the shuttles.
-2. Each stop is placed at its real drop-off (`SNAP_FROM`) and snapped onto the road there. Drop-offs on Indus Loop (`ON_LOOP`) stay on the loop. Departments without a drop-off of their own share the nearest one: Main Office riders use Concordia 3 or the Central Library, and SEECS and Concordia 2 share the stop by Gate 16.
+1. Each stop is tied to its building in OpenStreetMap (`ANCHORS`). Admin Block and Exam Hall are not in OSM. A student who uses the shuttles marked those two on the map, along with several pick-ups: SEECS, SCME, Hajveri, the Ghazali–Liaquat stop and SMME & SNS.
+2. Each stop is placed at its real drop-off (`SNAP_FROM`) and snapped onto the road there. Drop-offs on Indus Loop (`ON_LOOP`) stay on the loop. Departments without a drop-off of their own share the nearest one: Main Office riders use Concordia 3 or the Central Library. SEECS and Concordia 2 share the stop by Gate 16, IGIS and SADA share IESE's, and Ghazali, Beruni, Attar and Liaquat share one pick-up next to Hajveri's.
 3. Each leg follows the shortest drivable path. Shuttles keep to the outer roads: Scholar Avenue is for walking only, the circle at its end is not a road, and the lanes inside Indus Loop only lead to parkings, so all three are left out. So are roads tagged `access=no`, the highway, the metro busway, footpaths and tracks. Lanes elsewhere cost more than the loop and avenues.
 4. `--retime` gives each leg its length at 15 km/h plus half a minute at the stop, rounded to whole minutes and at least one.
-5. The server checks the result with `checkGeo` before it uses it, and refuses it if a stop is missing, off campus, out of order, or a leg is slower than 3 km/h or faster than 45 km/h.
+5. The server checks the result with `checkGeo` before it uses it, and refuses it if a stop is missing, off campus, out of order, or a leg is slower than 2 km/h or faster than 45 km/h.
 
 When stops or routes change, raise `settings.layoutVersion` in `network.json`. On its next start the server moves an existing database to the new layout once (`syncLayout` in `seed.js`), keeping users, trips, alerts and sensor history.
 

@@ -19,7 +19,6 @@ const ANCHORS = {
   adm: [72.98484, 33.64467],     // Admin Block (marked by Rohaan)
   exam: [72.98385, 33.64157],    // Exam Hall (marked by Rohaan)
   conc1: [72.99024, 33.64650],   // Concordia-1
-  igis: [72.98824, 33.64499],    // IGIS
   nbs: [72.99058, 33.64444],     // NBS (parking)
   fatima: [72.99409, 33.64558],  // north end of the girls' hostels (by Zainab)
   ayesha: [72.99427, 33.64503],  // Ayesha Hostel
@@ -28,12 +27,11 @@ const ANCHORS = {
   conc3: [72.99386, 33.64186],   // C3 Cafe
   lib: [72.99254, 33.64204],     // NUST Central Library
   seecs: [72.99021, 33.64287],   // SEECS
-  rumi: [72.98604, 33.64306],    // Rumi hostels (old blocks)
+  rumi: [72.98604, 33.64306],    // Fatima Hostels (old Rumi blocks)
   scee: [72.98531, 33.64070],    // NICE
   zakaria: [72.98630, 33.63978], // between Zakariya, Rehmat and Razi 1
   hajveri: [72.98575, 33.63918], // Hajveri Hostel
-  liaquat: [72.98882, 33.63954], // Liaquat
-  attar: [72.98927, 33.63987],   // Attar 1
+  liaquat: [72.98840, 33.64000], // Ghazali, Beruni, Attar and Liaquat hostels
   smme: [72.99046, 33.63649],    // between SNS old building and SMME workshop
   sports: [72.99562, 33.64125],  // Sports Complex
   medical: [72.99787, 33.64412], // NUST Medical Center
@@ -76,19 +74,18 @@ const SNAP_FROM = {
   maryam: [72.9942, 33.6439], // Indus Loop, beside Maryam
   lib: [72.9926, 33.6415],   // Indus Loop, south of the library
   seecs: [72.98833, 33.64262], // SEECS drop-off by Gate 16 (marked by Rohaan)
-  igis: [72.98907, 33.64655], // SADA parking, off Indus Loop (no cars on Scholar Avenue)
   nbs: [72.99117, 33.64509],  // NBS parking, nearest the loop's north-east side
   scee: [72.9865, 33.6411],  // the road south from the loop, by NICE
   exam: [72.98560, 33.64216], // Exam Hall drop-off at the Gate 15 junction (marked by Rohaan)
   adm: [72.98520, 33.64480],  // Admin Block drop-off on the loop (marked by Rohaan)
   scme: [72.99109, 33.64753], // SCME drop-off on the loop; shuttles don't go up to SCME (marked by Rohaan)
-  smme: [72.9905, 33.6375],  // the road along the south edge
-  liaquat: [72.9878, 33.6398], // the lane east toward the lake
-  attar: [72.9885, 33.6404],
+  smme: [72.98916, 33.63684],  // SMME & SNS pick-up and drop-off (marked by Rohaan)
+  liaquat: [72.98774, 33.63994], // Ghazali, Beruni, Attar & Liaquat pick-up (marked by Rohaan)
+  hajveri: [72.98765, 33.63960], // Hajveri pick-up (marked by Rohaan)
 };
 
 // Stops whose drop-off is on Indus Loop itself; shuttles don't turn off it there.
-const ON_LOOP = new Set(['adm', 'asab', 'iese', 'conc1', 'igis', 'nbs', 'scme', 'lib', 'seecs', 'rumi']);
+const ON_LOOP = new Set(['adm', 'asab', 'iese', 'conc1', 'nbs', 'scme', 'lib', 'seecs', 'rumi']);
 
 // 2. Road graph: drivable campus roads only.
 const DRIVABLE = new Set(['minor', 'service', 'tertiary', 'secondary', 'primary', 'secondary_construction', 'service_construction']);

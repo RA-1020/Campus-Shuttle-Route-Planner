@@ -60,7 +60,7 @@ function AlertForm({ initial, onSaved, onCancel }) {
       <h2 id="alert-form-title" className="side-title">{initial ? 'Edit alert' : 'Post an alert'}</h2>
       <FormError message={formError} />
       <Field label="Title" error={errors.title}>
-        {(p) => <input {...p} type="text" maxLength={80} placeholder="Scholars Avenue running late" value={alert.title} onChange={(e) => set('title', e.target.value)} />}
+        {(p) => <input {...p} type="text" maxLength={80} placeholder="Gate 2 Link running late" value={alert.title} onChange={(e) => set('title', e.target.value)} />}
       </Field>
       <Field label="Details (optional)" error={errors.message}>
         {(p) => <textarea {...p} rows={3} maxLength={400} placeholder="What riders should know or do." value={alert.message} onChange={(e) => set('message', e.target.value)} />}

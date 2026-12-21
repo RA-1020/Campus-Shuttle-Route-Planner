@@ -85,7 +85,7 @@ export function daysText(days) {
   return codes.map((c) => short[c]).join(', ');
 }
 
-// The names of what an alert covers: "Scholars Avenue, Sports Complex".
+// The names of what an alert covers: "Gate 2 Link, Sports Complex".
 export function alertScope(alert) {
   const routes = getRoutes();
   return [

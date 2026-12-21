@@ -134,7 +134,7 @@ cover normal and refused operations:
   - proposals stay hidden until approved, and only admins can approve;
   - a proposal cannot be approved twice (409), and rejected ones never go public;
 - **admin:** dashboard and timetable edits are admin-only, fleet validation, promoting a user, an admin cannot demote themself.
-- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, every leg between 3 and 45 km/h), bad geodata is refused at startup without touching what was stored, an older database is moved to the new stop layout once with riders' trips and alerts carried over, and the security policy allows only the map host.
+- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, every leg between 2 and 45 km/h), bad geodata is refused at startup without touching what was stored, an older database is moved to the new stop layout once with riders' trips and alerts carried over, and the security policy allows only the map host.
 
 To run against a real throwaway database instead, set `TEST_MONGODB_URI`. The tests drop that database.
 

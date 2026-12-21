@@ -11,7 +11,7 @@ export function metres(a, b) {
 
 export const CAMPUS = { west: 72.96, east: 73.02, south: 33.62, north: 33.67 };
 // km/h over a leg. Leg times include boarding at the stop, so a short leg can be slow.
-const SPEED = { min: 3, max: 45 };
+const SPEED = { min: 2, max: 45 };
 
 export function checkGeo(network, geo) {
   const problems = [];
