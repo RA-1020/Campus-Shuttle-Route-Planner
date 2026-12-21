@@ -53,6 +53,8 @@ const settingsSchema = new Schema({
   transferMinutes: Number, maxWaitMinutes: Number, layoverMinutes: Number,
   walkMinutesPerUnit: Number, lookBackMinutes: Number, maxOptions: Number,
   serviceStart: String, serviceEnd: String,
+  // Which edition of seed/network.json the stored stops and routes follow (see syncLayout).
+  layoutVersion: Number,
 }, { versionKey: false });
 
 export const Stop = mongoose.model('Stop', stopSchema);

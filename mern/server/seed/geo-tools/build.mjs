@@ -3,7 +3,8 @@
 //   2. snap stops onto the campus road network
 //   3. route each leg along real roads (shortest path), and report anything doubtful
 import fs from 'node:fs';
-const network = JSON.parse(fs.readFileSync(new URL('../network.json', import.meta.url)));
+const NETWORK_FILE = new URL('../network.json', import.meta.url);
+const network = JSON.parse(fs.readFileSync(NETWORK_FILE));
 const roads = JSON.parse(fs.readFileSync(new URL('.cache/campus-roads.json', import.meta.url)));
 const RAD = Math.PI / 180;
 const metres = (a, b) => { const dLat = (b[1] - a[1]) * RAD, dLng = (b[0] - a[0]) * RAD; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLng / 2) ** 2; return 2 * 6371008.8 * Math.asin(Math.sqrt(h)); };
@@ -15,6 +16,8 @@ const ANCHORS = {
   asab: [72.98786, 33.64636],    // ASAB
   iese: [72.98903, 33.64772],    // IESE Parking
   scme: [72.99320, 33.64852],    // SCME Faculty Parking
+  adm: [72.98484, 33.64467],     // Admin Block (marked by Rohaan)
+  exam: [72.98385, 33.64157],    // Exam Hall (marked by Rohaan)
   conc1: [72.99024, 33.64650],   // Concordia-1
   igis: [72.98824, 33.64499],    // IGIS
   nbs: [72.99058, 33.64444],     // NBS (parking)
@@ -25,7 +28,6 @@ const ANCHORS = {
   conc3: [72.99386, 33.64186],   // C3 Cafe
   lib: [72.99254, 33.64204],     // NUST Central Library
   seecs: [72.99021, 33.64287],   // SEECS
-  conc2: [72.98809, 33.64301],   // Concordia 2 (C2)
   rumi: [72.98604, 33.64306],    // Rumi hostels (old blocks)
   scee: [72.98531, 33.64070],    // NICE
   zakaria: [72.98630, 33.63978], // between Zakariya, Rehmat and Razi 1
@@ -70,17 +72,23 @@ console.log('Estimated from the diagram:', estimated.map((id) => `${id} ${anchor
 // These points may land on any drivable road, Scholar Avenue included (OSM tags it as a service road).
 const SNAP_FROM = {
   iese: [72.9890, 33.6473],  // Indus Loop, below IESE
+  conc1: [72.98965, 33.64728], // Indus Loop where the lane down to Concordia 1 starts
   maryam: [72.9942, 33.6439], // Indus Loop, beside Maryam
   lib: [72.9926, 33.6415],   // Indus Loop, south of the library
-  seecs: [72.9902, 33.6418], // the loop's southern arm, below SEECS
-  igis: [72.9882, 33.6444],  // Scholar Avenue
-  nbs: [72.9906, 33.6433],   // Scholar Avenue (same carriageway as IGIS)
+  seecs: [72.98833, 33.64262], // SEECS drop-off by Gate 16 (marked by Rohaan)
+  igis: [72.98907, 33.64655], // SADA parking, off Indus Loop (no cars on Scholar Avenue)
+  nbs: [72.99117, 33.64509],  // NBS parking, nearest the loop's north-east side
   scee: [72.9865, 33.6411],  // the road south from the loop, by NICE
-  exam: [72.98515, 33.64387], // west side of Indus Loop (position is a guess)
+  exam: [72.98560, 33.64216], // Exam Hall drop-off at the Gate 15 junction (marked by Rohaan)
+  adm: [72.98520, 33.64480],  // Admin Block drop-off on the loop (marked by Rohaan)
+  scme: [72.99109, 33.64753], // SCME drop-off on the loop; shuttles don't go up to SCME (marked by Rohaan)
   smme: [72.9905, 33.6375],  // the road along the south edge
   liaquat: [72.9878, 33.6398], // the lane east toward the lake
   attar: [72.9885, 33.6404],
 };
+
+// Stops whose drop-off is on Indus Loop itself; shuttles don't turn off it there.
+const ON_LOOP = new Set(['adm', 'asab', 'iese', 'conc1', 'igis', 'nbs', 'scme', 'lib', 'seecs', 'rumi']);
 
 // 2. Road graph: drivable campus roads only.
 const DRIVABLE = new Set(['minor', 'service', 'tertiary', 'secondary', 'primary', 'secondary_construction', 'service_construction']);
@@ -89,7 +97,7 @@ const key = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
 const nodes = new Map(); const adj = new Map();
 const node = (p) => { const k = key(p); if (!nodes.has(k)) { nodes.set(k, [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))]); adj.set(k, new Map()); } return k; };
 // Cost per metre: shuttles keep to the main campus roads; lanes and the outer highway cost more.
-const COST = { minor: 1, tertiary: 1, primary: 1.2, secondary: 3, secondary_construction: 3, service: 2.5, service_construction: 3 };
+const COST = { minor: 1, tertiary: 1, primary: 1.2, secondary: 3, secondary_construction: 3, service: 6, service_construction: 8 };
 const cls = new Map(); // edge key -> class
 const ek = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const link = (a, b, c = 'minor') => {
@@ -98,12 +106,52 @@ const link = (a, b, c = 'minor') => {
   if (adj.get(a).has(b) && adj.get(a).get(b) <= d) return;
   adj.get(a).set(b, d); adj.get(b).set(a, d); cls.set(ek(a, b), c);
 };
-let lines = 0;
+// Closed to vehicles: Scholar Avenue is for walking only, and the circle at its end is not a road
+// cars can use. OSM tags both as ordinary service roads, so they are removed here by position.
+const scholarAvenue = roads.filter((f) => f.properties.named && f.properties.name === 'Scholar Avenue')
+  .flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
+const CIRCLE = { at: [72.99228, 33.64285], r: 75 };
+const segDist = (p, a, b) => {
+  const k = Math.cos(p[1] * RAD); const ax = (b[0] - a[0]) * k, ay = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, (((p[0] - a[0]) * k) * ax + (p[1] - a[1]) * ay) / (ax * ax + ay * ay || 1)));
+  return metres(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+};
+const nearScholar = (p) => scholarAvenue.some((l) => l.some((q, i) => i > 0 && segDist(p, l[i - 1], q) < 24));
+// Inside Indus Loop the lanes lead to parkings and walkways, not through-routes, so shuttles stay
+// on the loop itself and riders walk in from the nearest stop.
+const loopLines = roads.filter((f) => f.properties.named && f.properties.name === 'Indus Loop')
+  .flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
+// The loop comes in pieces, so its outline is taken as the convex hull of all its points.
+const loopRing = (() => {
+  const pts = loopLines.flat().slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of pts) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), p) <= 0) lower.pop(); lower.push(p); }
+  for (const p of pts.reverse()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), p) <= 0) upper.pop(); upper.push(p); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+})();
+const inside = ([x, y]) => {
+  let c = false;
+  for (let i = 0, j = loopRing.length - 1; i < loopRing.length; j = i++) {
+    const [xi, yi] = loopRing[i], [xj, yj] = loopRing[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+const nearLoop = (p) => loopLines.some((l) => l.some((q, i) => i > 0 && segDist(p, l[i - 1], q) < 20));
+const closed = (line) => {
+  const mid = line[Math.floor(line.length / 2)];
+  if (metres(mid, CIRCLE.at) < CIRCLE.r || (nearScholar(line[0]) && nearScholar(line[line.length - 1]))) return true;
+  return inside(mid) && !nearLoop(mid);
+};
+let lines = 0, closedLines = 0;
 for (const f of roads) {
   if (f.properties.named || !DRIVABLE.has(f.properties.class)) continue;
+  if (f.properties.access === 'no') continue;
   const parts = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
   for (const line of parts) {
     if (!line.some(([x, y]) => x > BOX.w && x < BOX.e && y > BOX.s && y < BOX.n)) continue;
+    if (closed(line)) { closedLines++; continue; }
     lines++;
     for (let i = 1; i < line.length; i++) link(node(line[i - 1]), node(line[i]), f.properties.class);
   }
@@ -191,12 +239,10 @@ console.log('T-junction splits:', splits);
 const seen = new Set(); const sizes = [];
 for (const k of adj.keys()) { if (seen.has(k)) continue; let n = 0; const st = [k]; seen.add(k); while (st.length) { const u = st.pop(); n++; for (const [v] of adj.get(u)) if (!seen.has(v)) { seen.add(v); st.push(v); } } sizes.push(n); }
 sizes.sort((x, y) => y - x); console.log('largest pieces:', sizes.slice(0, 5));
-console.log('Road graph:', lines, 'lines,', nodes.size, 'points');
+console.log('Road graph:', lines, 'lines,', nodes.size, 'points;', closedLines, 'closed lines left out');
 
 // Gaps the tile simplification opened where the map itself shows the roads meeting.
-const BRIDGES = [
-  [[72.99276, 33.64230], [72.99262, 33.64238]], // lane from the central circle down to the library road
-];
+const BRIDGES = [];
 for (const [p, q] of BRIDGES) {
   const near = (x) => { let b = null; for (const [k, v] of nodes) { const d = metres(x, v); if (!b || d < b.d) b = { d, k }; } return b; };
   const a = near(p), b = near(q);
@@ -237,6 +283,7 @@ for (const s of network.stops) {
     const q = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
     const d = metres(p, q);
     if (!main && !SNAP_FROM[s.id]) continue; // shuttles run on the main campus roads, not lanes
+    if (ON_LOOP.has(s.id) && !(nearLoop(nodes.get(a)) && nearLoop(nodes.get(b)))) continue;
     const score = d;
     if (!best || score < best.score) best = { d, score, q, a, b };
   }
@@ -266,6 +313,7 @@ function shortest(from, to) {
 }
 const geo = { stops: Object.fromEntries(Object.entries(snapped).map(([id, s]) => [id, s.at])), routes: {} };
 const report = [];
+const legLengths = {}; // route id -> metres per leg, for --retime
 for (const r of network.routes) {
   const ids = r.stops.map(([id]) => id);
   const legs = r.loop ? ids.map((id, i) => [id, ids[(i + 1) % ids.length], i]) : ids.slice(1).map((id, i) => [ids[i], id, i]);
@@ -274,6 +322,7 @@ for (const r of network.routes) {
     const sp = shortest(snapped[a].k, snapped[b].k);
     if (!sp) { report.push(`${r.id}: no road from ${a} to ${b}`); out.push(b); continue; }
     const minutes = r.loop && i === ids.length - 1 ? r.lapMinutes - r.stops[i][1] : r.stops[i + 1][1] - r.stops[i][1];
+    (legLengths[r.id] ||= []).push(sp.length);
     report.push(`${r.id}: ${a} → ${b} ${Math.round(sp.length)} m / ${minutes} min = ${((sp.length / 1000) / (minutes / 60)).toFixed(1)} km/h`);
     // Simplify: keep a point every ~8 m and at every bend.
     const pts = sp.path.slice(1, -1).map((k) => nodes.get(k));
@@ -285,3 +334,19 @@ for (const r of network.routes) {
 console.log(report.join('\n'));
 fs.writeFileSync(new URL('../geo.json', import.meta.url), JSON.stringify(geo) + '\n');
 console.log('points per route:', Object.fromEntries(Object.entries(geo.routes).map(([k, v]) => [k, v.length])));
+
+// --retime: set each route's timetable minutes from the real road lengths.
+// A leg takes its length at 15 km/h plus half a minute at the stop, at least one minute.
+if (process.argv.includes('--retime')) {
+  const SPEED_M_PER_MIN = 250, DWELL = 0.5;
+  const netFile = NETWORK_FILE;
+  const net = JSON.parse(fs.readFileSync(netFile));
+  for (const r of net.routes) {
+    const legs = legLengths[r.id].map((m) => Math.max(1, Math.round(m / SPEED_M_PER_MIN + DWELL)));
+    let t = 0;
+    r.stops = r.stops.map(([id], i) => { if (i > 0) t += legs[i - 1]; return [id, t]; });
+    if (r.loop) r.lapMinutes = t + legs[legs.length - 1];
+    console.log(r.id, r.stops.map(([id, m]) => `${id} ${m}`).join(', '), r.loop ? `| lap ${r.lapMinutes}` : '');
+  }
+  fs.writeFileSync(netFile, JSON.stringify(net));
+}

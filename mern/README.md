@@ -23,7 +23,7 @@ how many seats will be left further along the route.
   - *Drivers* start a shift on a shuttle and set its status (late, broken down, out of service). The driver screen locks while the shuttle is moving. Drivers can also propose alerts.
   - *Admins* approve or reject driver proposals, post alerts, manage the fleet and device keys, and change roles.
 - **Delays are detected automatically** by comparing each shuttle's position with its timetable run. Closures from approved alerts are applied to planning straight away.
-- **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads, a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
+- **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads (the outer roads only, as on campus), with stops at the real drop-offs and timetable minutes worked out from the road distances; a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
 - **Light, dark or automatic theme**, remembered on each device.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
@@ -134,7 +134,7 @@ cover normal and refused operations:
   - proposals stay hidden until approved, and only admins can approve;
   - a proposal cannot be approved twice (409), and rejected ones never go public;
 - **admin:** dashboard and timetable edits are admin-only, fleet validation, promoting a user, an admin cannot demote themself.
-- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, no leg faster than 45 km/h), bad geodata is refused at startup without touching what was stored, and the security policy allows only the map host.
+- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, every leg between 3 and 45 km/h), bad geodata is refused at startup without touching what was stored, an older database is moved to the new stop layout once with riders' trips and alerts carried over, and the security policy allows only the map host.
 
 To run against a real throwaway database instead, set `TEST_MONGODB_URI`. The tests drop that database.
 

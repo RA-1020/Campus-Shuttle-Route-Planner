@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import request from 'supertest';
 import { app, startDb, stopDb } from './helpers.js';
 import { checkGeo, withGeo } from '../seed/geo-check.js';
-import { syncGeo } from '../seed/seed.js';
+import { syncGeo, syncLayout } from '../seed/seed.js';
+import { Settings, Stop, Route } from '../src/models/Network.js';
+import { Trip } from '../src/models/Trip.js';
+import { Alert } from '../src/models/Alert.js';
+import { User } from '../src/models/User.js';
 
 const network = JSON.parse(fs.readFileSync(new URL('../seed/network.json', import.meta.url)));
 
@@ -83,6 +87,24 @@ describe('Street map geodata', () => {
     const ring = res.body.routes.find((r) => r.id === 'ring');
     assert.ok(ring.geoPath.length >= ring.stops.length);
     assert.ok(ring.geoPath.every((e) => typeof e === 'string' || (Array.isArray(e) && e.length === 2)));
+  });
+
+  test('An older database is moved to the new layout once, keeping riders\' trips and alerts', async () => {
+    // Put back what the old layout had: a Concordia 2 stop, a trip and an alert that use it.
+    await Stop.create({ _id: 'conc2', name: 'Concordia 2', kind: 'facility', x: 246, y: 405, label: 'ne' });
+    await Settings.updateOne({ _id: 'planner' }, { $set: { layoutVersion: 1 } });
+    const user = await User.findOne();
+    const trip = await Trip.create({ user: user._id, label: 'Old trip', from: 'conc2', to: 'hajveri', days: ['mon'], mode: 'arrive', time: '08:30', early: 5 });
+    const alert = await Alert.create({ title: 'Old alert', severity: 'info', stops: ['conc2'], message: 'Uses the old stop.', startsAt: new Date(), createdBy: user._id });
+
+    assert.equal((await syncLayout()).updated, true);
+    assert.equal(await Stop.exists({ _id: 'conc2' }), null);
+    assert.equal((await Trip.findById(trip._id)).from, 'seecs');
+    assert.deepEqual((await Alert.findById(alert._id)).stops, ['seecs']);
+    const ring = await Route.findById('ring').lean();
+    assert.ok(ring.stops.every((s) => s.stop !== 'conc2'));
+    assert.equal((await Settings.findById('planner').lean()).layoutVersion, network.settings.layoutVersion);
+    assert.equal((await syncLayout()).updated, false); // runs only once
   });
 
   test('The security policy allows only the map host beyond this site', async () => {

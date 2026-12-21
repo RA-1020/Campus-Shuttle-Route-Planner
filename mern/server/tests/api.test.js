@@ -8,9 +8,9 @@ before(startDb);
 after(stopDb);
 
 describe('Network and general HTTP behaviour', () => {
-  test('GET /api/network returns 28 stops, 5 routes and 2 service days', async () => {
+  test('GET /api/network returns 26 stops, 5 routes and 2 service days', async () => {
     const res = await request(app()).get('/api/network').expect(200);
-    assert.equal(res.body.stops.length, 28);
+    assert.equal(res.body.stops.length, 26);
     assert.ok(res.body.routes.length >= 1);
     assert.deepEqual(Object.keys(res.body.service).sort(), ['friday', 'weekday']);
     assert.deepEqual(res.body.service.friday.pause, [['13:00', '14:00']]);

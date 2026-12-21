@@ -155,6 +155,41 @@ export async function syncGeo(data = geo) {
   return { updated: true };
 }
 
+// Stops that were merged or removed when the routes moved onto the real roads (layout 2),
+// and the stop that now serves their riders.
+const REPLACED_STOPS = { conc2: 'seecs', office: 'conc3' };
+
+// Brings an existing database's stops and routes up to the current edition of network.json
+// (its settings.layoutVersion), so the deployed app changes without losing users, trips,
+// alerts or sensor history. Each route keeps its colour, fleet size and seats, which admins
+// may have edited; its stops, times and paths come from the file. Runs once per edition.
+export async function syncLayout() {
+  const wanted = network.settings.layoutVersion || 1;
+  const stored = (await Settings.findById('planner').lean())?.layoutVersion || 1;
+  if (stored >= wanted) return { updated: false };
+
+  const ids = network.stops.map((s) => s.id);
+  await Stop.bulkWrite(network.stops.map(({ id, ...s }) => ({ replaceOne: { filter: { _id: id }, replacement: { _id: id, ...s }, upsert: true } })));
+  for (const r of network.routes) {
+    await Route.updateOne({ _id: r.id }, { $set: {
+      name: r.name, loop: r.loop, lapMinutes: r.lapMinutes,
+      stops: r.stops.map(([stop, minutes]) => ({ stop, minutes })),
+      path: r.path.map((p) => (typeof p === 'string' ? { stop: p } : { x: p[0], y: p[1] })),
+      ...(r.geoPath && { geoPath: r.geoPath.map((p) => (typeof p === 'string' ? { stop: p } : { lng: p[0], lat: p[1] })) }),
+    } });
+  }
+  for (const [old, now] of Object.entries(REPLACED_STOPS)) {
+    await Trip.updateMany({ from: old }, { $set: { from: now } });
+    await Trip.updateMany({ to: old }, { $set: { to: now } });
+    await Alert.updateMany({ stops: old }, { $set: { 'stops.$[s]': now } }, { arrayFilters: [{ s: old }] });
+  }
+  await Trip.deleteMany({ $expr: { $eq: ['$from', '$to'] } }); // a trip whose two ends were merged
+  await Stop.deleteMany({ _id: { $nin: ids } });
+  await Settings.updateOne({ _id: 'planner' }, { $set: { ...network.settings } }, { upsert: true });
+  console.log(`Network layout updated to edition ${wanted}.`);
+  return { updated: true };
+}
+
 export async function seedIfEmpty() {
   if (await Stop.estimatedDocumentCount() === 0) {
     await seedNetwork();
