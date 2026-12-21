@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { alertScope } from '../lib/journey.js';
+import ThemeMenu from './ThemeMenu.jsx';
 
 function BrandMark() {
   return (
@@ -140,6 +141,7 @@ export default function Layout() {
             </ul>
           </nav>
           <div className="header-end">
+            <ThemeMenu />
             <AccountMenu />
             <button className="menu-button" type="button" aria-expanded={menuOpen} aria-controls="site-nav" onClick={() => setMenuOpen(!menuOpen)}>
               <span className="visually-hidden">Menu</span>

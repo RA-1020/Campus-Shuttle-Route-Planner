@@ -56,7 +56,8 @@ event. So each forecast is scored on data the model had not seen. It reports:
 | Brier score | How well the chance of a seat is calibrated (0 is perfect) |
 
 On the seeded history (eight simulated service days, about 41,000 stop events), the model is off
-by about **1.3 seats**, against about **2.8 seats** for the timetable guess alone. It is shown on the
+by about **1.3–1.8 seats**, against about **2.8–2.9 seats** for the timetable guess alone. The exact
+figure depends on which days the seed replays. It is shown on the
 Seats page and the dashboard, and keeps updating live.
 
 ## Limits

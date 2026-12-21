@@ -5,10 +5,22 @@ import { LoadError, RouteBadge, StatusPanel, Swatch, Tag } from '../components/u
 import { useLive } from '../context/LiveContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useDocumentTitle } from '../hooks.js';
-import { buildDirections, formatTime, getRoutes } from '../lib/planner.js';
+import { buildDirections, dayCodeFor, formatTime, getRoutes, getService, nextServiceDay, serviceKeyFor, toMinutes } from '../lib/planner.js';
 import { stopName } from '../lib/journey.js';
 
 const STATUS_WORDS = { delayed: 'Running late', breakdown: 'Broken down', 'out-of-service': 'Out of service' };
+
+// "today at 7:30 am", "tomorrow at 7:30 am" or "on Monday at 7:30 am".
+function nextStart(now = new Date()) {
+  const code = dayCodeFor(now);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  if (code) {
+    const first = toMinutes(getService()[serviceKeyFor(code)].first);
+    if (minutes < first) return `today at ${formatTime(first)}`;
+  }
+  const next = nextServiceDay(now);
+  return `${next.words} at ${formatTime(toMinutes(getService()[next.key].first))}`;
+}
 
 export function vehicleWhere(v, directions) {
   const dir = directions.filter((d) => d.route.id === v.route)[v.dir];
@@ -100,7 +112,11 @@ export default function LivePage() {
             {!live.snapshot && live.status !== 'unsupported' && <StatusPanel kind="loading" title="Connecting to the shuttles…" />}
             {live.status === 'unsupported' && <StatusPanel kind="error" title="Your browser cannot show live updates." />}
             {live.snapshot && vehicles.length === 0 && (
-              <StatusPanel kind="empty" title="No shuttles on the road." text="Shuttles run Monday to Friday, 7:30 am to 5 pm." />
+              <StatusPanel
+                kind="empty"
+                title="No shuttles on the road right now."
+                text={`Shuttles run Monday to Friday until 5 pm. The first one leaves ${nextStart()}. Departures and the planner still show every timetable.`}
+              />
             )}
             {vehicles.length > 0 && (
               <>

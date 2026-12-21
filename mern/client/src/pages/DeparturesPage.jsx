@@ -3,7 +3,7 @@ import { SeatChance } from '../components/Seats.jsx';
 import { Field, LoadError, RouteBadge, Skeleton, StatusPanel, StopOptions, Tag } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
-import { firstDeparture, formatTime, getRoutes, getStop, nextServiceDay } from '../lib/planner.js';
+import { dayCodeFor, firstDeparture, formatTime, getRoutes, getService, getStop, nextServiceDay, serviceKeyFor, toMinutes } from '../lib/planner.js';
 
 const HOME_KEY = 'campusShuttle.homeStop';
 const STATUS_WORDS = { delayed: 'Running late', breakdown: 'Broken down', 'out-of-service': 'Out of service' };
@@ -31,11 +31,14 @@ export default function DeparturesPage() {
 
   let empty = null;
   if (board.data && !arrivals.length) {
-    const next = nextServiceDay(new Date());
+    const now = new Date();
+    const today = dayCodeFor(now);
+    const beforeFirst = today && now.getHours() * 60 + now.getMinutes() < toMinutes(getService()[serviceKeyFor(today)].first);
+    const next = beforeFirst ? { key: serviceKeyFor(today), words: 'today' } : nextServiceDay(now);
     const first = firstDeparture(stop, next.key);
     empty = (
       <div className="board-empty">
-        <p className="board-empty-title">{closed ? 'This stop is closed.' : 'No shuttles in the next hour.'}</p>
+        <p className="board-empty-title">{closed ? 'This stop is closed.' : clock && clock.minutes >= 17 * 60 ? 'Done for today.' : 'No shuttles in the next hour.'}</p>
         <p>{closed ? closed.title : first !== null ? `First shuttle ${next.words}: ${formatTime(first)}.` : ''}</p>
       </div>
     );

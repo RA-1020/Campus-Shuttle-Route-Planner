@@ -1,8 +1,15 @@
 # Campus Shuttle Route Planner
 
-A website that tells a NUST H‑12 student which shuttle to catch to reach class on time.
+A website that tells a NUST H‑12 student which shuttle to catch to reach class on time,
+built in three stages. All three are kept in this repository.
 
-**Live app:** https://ra-1020.github.io/Campus-Shuttle-Route-Planner/
+| Stage | What it is | Where | Tag | Run or view |
+|---|---|---|---|---|
+| 1 | Static HTML, CSS and JavaScript | repository root | `v1-static` | https://ra-1020.github.io/Campus-Shuttle-Route-Planner/ (now a static build of stage 2's design) |
+| 2 | PHP, PDO, SQLite and Fetch, with saved trips | [`server/`](server/) | `v2-php` | [server/README.md](server/README.md) |
+| 3 | **React, Express and MongoDB**, real time: live seats from bench sensors, a seat model, drivers and admin approvals | [`mern/`](mern/) | `v3-mern` | **https://campus-shuttle-snud.onrender.com** · [mern/README.md](mern/README.md) |
+
+**Start with [mern/README.md](mern/README.md)** for the final version. The rest of this page describes stage 1.
 
 ![Trip planner on desktop with a journey highlighted on the map](docs/screenshots/desktop-journey.png)
 

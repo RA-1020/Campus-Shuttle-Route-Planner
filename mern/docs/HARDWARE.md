@@ -78,7 +78,7 @@ Without real boxes, the server runs a simulator (on by default, `SIMULATOR=on`):
 - The **duty schedule** assigns every timetable run to a shuttle, so simulated shuttles match the departures the planner shows.
 - Riders get on and off with realistic patterns: towards class in the morning rush, back to the hostels at lunch and at 5 pm, quieter in between. Some runs start a few minutes late, more often at rush hour.
 - It is seeded by date and run, so restarting the server replays the same day.
-- Outside service hours a **demo clock** replays a weekday, so the live view is never empty. Set `DEMO_CLOCK=off` to turn that off.
+- It follows real campus time. For demos outside service hours, `DEMO_CLOCK=on` replays a weekday instead.
 
 To exercise the real path end to end, turn the built-in simulator off and run the device
 simulator. It sends HTTP requests signed with each shuttle's device key, exactly as the boxes would:

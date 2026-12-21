@@ -39,8 +39,31 @@
   color-scheme: light dark;
 }
 
+/* Dark colours: chosen in the theme menu, or following the system when set to Auto. */
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --surface: #161617;
+  --surface-2: #2c2c2e;
+  --ink: #f5f5f7;
+  --ink-2: #a1a1a6;
+  --ink-3: #8e8e93;
+  --line: #38383a;
+  --accent: #0a84ff;
+  --accent-hover: #409cff;
+  --accent-text: #2997ff;
+  --accent-soft: rgba(10, 132, 255, 0.22);
+  --busy: #ffb340;
+  --busy-soft: rgba(255, 159, 10, 0.18);
+  --error: #ff6961;
+  --header-bg: rgba(22, 22, 23, 0.78);
+  --map-road: #2a2a2d;
+  --map-water: #13283b;
+  --map-water-ink: #5e86a8;
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #000000;
     --surface: #161617;
     --surface-2: #2c2c2e;
@@ -60,6 +83,10 @@
     --map-water: #13283b;
     --map-water-ink: #5e86a8;
   }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 /* ---------- Base ---------- */

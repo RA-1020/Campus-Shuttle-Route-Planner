@@ -12,8 +12,9 @@ export const config = {
   // Built-in sensor simulator: 'on' (default) or 'off' when real devices or
   // the separate device simulator (npm run devices) send readings.
   simulator: (env.SIMULATOR || (env.NODE_ENV === 'test' ? 'off' : 'on')) === 'on',
-  // Outside service hours, replay a weekday so the live view is never empty.
-  demoClock: (env.DEMO_CLOCK || 'on') === 'on',
+  // Off by default: the live system follows real campus time. Set DEMO_CLOCK=on to
+  // replay a weekday outside service hours (handy for demos at night or weekends).
+  demoClock: env.DEMO_CLOCK === 'on',
 };
 
 export const isProduction = config.env === 'production';

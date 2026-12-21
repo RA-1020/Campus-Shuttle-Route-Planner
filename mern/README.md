@@ -1,5 +1,7 @@
 # Campus Shuttle
 
+**Live:** https://campus-shuttle-snud.onrender.com (free hosting: the first visit after a quiet spell takes up to a minute to wake up)
+
 A real-time trip planner for the shuttles at NUST H-12, built with React, Express and MongoDB.
 Riders see which shuttle to catch, where every shuttle is right now, and their **chance of
 getting a seat** when it reaches their stop. Seat counts come from pressure sensors in the
@@ -15,12 +17,13 @@ how many seats will be left further along the route.
 - **React front end** with client-side routing: Plan, Live, Departures, Routes, Seats, Alerts, My trips, a driver screen and an admin dashboard.
 - **Express REST API** with MongoDB (Mongoose) in place of PHP + SQLite. See [docs/API.md](docs/API.md).
 - **Live seats from bench sensors** (new feature). Every shuttle reports its seat zones and position every 5 seconds with its own device key. Riders cannot edit seat data, so nobody can mark a shuttle full as a joke. The hardware design is in [docs/HARDWARE.md](docs/HARDWARE.md). The sensors are **simulated** for this project, through the same API real sensor boxes would use.
-- **A seat model that learns** (new feature). From every stop it learns how many riders get off and on, by direction, day and half hour, and works out the chance of a seat at any stop ahead. It scores itself on every forecast: off by about 1.3 seats on average, against 2.8 using the timetable alone. See [docs/MODEL.md](docs/MODEL.md).
+- **A seat model that learns** (new feature). From every stop it learns how many riders get off and on, by direction, day and half hour, and works out the chance of a seat at any stop ahead. It scores itself on every forecast: off by about 1.3–1.8 seats on average, against about 2.8–2.9 using the timetable alone. See [docs/MODEL.md](docs/MODEL.md).
 - **Three roles.**
   - *Students* plan and save trips.
   - *Drivers* start a shift on a shuttle and set its status (late, broken down, out of service). The driver screen locks while the shuttle is moving. Drivers can also propose alerts.
   - *Admins* approve or reject driver proposals, post alerts, manage the fleet and device keys, and change roles.
 - **Delays are detected automatically** by comparing each shuttle's position with its timetable run. Closures from approved alerts are applied to planning straight away.
+- **Light, dark or automatic theme**, remembered on each device.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
 The trip-planning algorithm (up to two changes, headways from shuttle counts, the Friday Jummah
@@ -80,9 +83,10 @@ Set your own in `.env` for any public deployment. The seed also loads 22 shuttle
 slot on each route), a second driver already on shift on SA-1, a driver proposal waiting for approval,
 and eight past service days of sensor history to train the seat model.
 
-Shuttles run Monday to Friday, 7:30 am to 5 pm. Outside those hours a **demo clock** replays a
-weekday, so the live view always has shuttles to show (the Live page says so). Set `DEMO_CLOCK=off`
-to turn it off.
+Shuttles run Monday to Friday, 7:30 am to 5 pm, and the live system follows real campus time,
+so the Live page is empty outside those hours (it says when the next shuttle leaves). To demo it at
+night or at the weekend, set `DEMO_CLOCK=on`: a demo clock then replays a weekday, and the Live
+page shows that it is doing so.
 
 ### Environment variables (`server/.env`)
 
@@ -96,7 +100,7 @@ to turn it off.
 | `SEED_DRIVER_PASSWORD` | Demo driver password |
 | `TIMEZONE` | Campus time for schedules and the demo clock. Defaults to `Asia/Karachi` |
 | `SIMULATOR` | `on` (default) runs the built-in sensor simulator; `off` when real boxes or `npm run devices` send readings |
-| `DEMO_CLOCK` | `on` (default) replays a weekday outside service hours |
+| `DEMO_CLOCK` | `off` (default) follows real time; `on` replays a weekday outside service hours |
 
 `.env` is in `.gitignore`. Only `.env.example`, with placeholder values, is committed.
 
