@@ -77,7 +77,8 @@ An active `closure` removes its routes or stops from trip planning. A `delay` fl
 | POST | `/telemetry` | device key | A reading: `{ vehicle, route, dir, stopIndex, progress, moving, zones[], loadKg?, event? }` → 202. A key can only report for its own shuttle (403) |
 | GET | `/live` | anyone | Every shuttle on the road: position, seat zones, riders, delay, driver status, `stale` if silent for 90 s |
 | GET | `/live/stream` | anyone | The same, pushed every 5 seconds as server-sent events |
-| GET | `/live/stops/:id?limit=` | anyone | Next shuttles at a stop: ETA, delay, live or scheduled, `expectedFree`, `chance` of a seat |
+| GET | `/live/stops/:id?limit=` | anyone | Next shuttles at a stop: `run`, ETA, delay, live or scheduled, `expectedFree`, `chance` of a seat |
+| GET | `/live/runs/:id?stop=` | anyone | The shuttle driving one timetable run today (`route.direction.minutes`, as in an arrival's `run`) and its arrival at a stop. 404 if there is no such run today |
 | GET | `/live/model` | anyone | Seat model accuracy: `mae`, `baselineMae`, `brier`, number of forecasts scored |
 | GET | `/seats/summary?days=&route=` | anyone | How full shuttles leave stops, by route and by hour (MongoDB aggregation on sensor stop events) |
 

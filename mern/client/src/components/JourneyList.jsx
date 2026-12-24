@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom';
 import { formatDuration, formatTime } from '../lib/planner.js';
 import { journeyCrowding, stopName } from '../lib/journey.js';
+import { FOLLOW_AHEAD, canFollow, journeyLink } from '../lib/ride.js';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { RouteChain, Tag } from './ui.jsx';
 import { SeatChance } from './Seats.jsx';
@@ -22,6 +24,22 @@ function Legs({ journey, id }) {
   );
 }
 
+// "Follow live" on the chosen journey, or when it will be offered for a trip later today.
+function FollowLive({ journey, dayCode, clock, arrival }) {
+  if (arrival?.cancelled) return <p className="follow-later">{arrival.vehicle} is not running. Pick another departure.</p>;
+  if (canFollow(journey, dayCode, clock)) {
+    return (
+      <Link className="button button-primary follow-live" to={journeyLink(journey)} state={{ ride: true }}>
+        Follow live
+        <span className="follow-live-eta">{arrival ? (arrival.eta < 1 ? 'arriving now' : `${arrival.eta} min away`) : `leaves ${formatTime(journey.board)}`}</span>
+      </Link>
+    );
+  }
+  const today = clock && canFollow({ board: clock.minutes }, dayCode, clock);
+  return today && journey.board > clock.minutes
+    ? <p className="follow-later">You can follow this shuttle live from {formatTime(journey.board - FOLLOW_AHEAD)}.</p> : null;
+}
+
 // The live arrival that matches a journey's first shuttle, if any.
 function matchArrival(journey, arrivals) {
   const leg = journey.legs[0];
@@ -30,7 +48,7 @@ function matchArrival(journey, arrivals) {
 
 // Planner options. Each shows timetable crowding and live delays; trips leaving
 // within the hour also show the chance of a seat from the sensors and seat model.
-export default function JourneyList({ journeys, day, selected, onSelect, arrivals = [] }) {
+export default function JourneyList({ journeys, day, dayCode, clock, selected, onSelect, arrivals = [] }) {
   const net = useNetwork();
   return (
     <ol className="journey-list">
@@ -58,6 +76,7 @@ export default function JourneyList({ journeys, day, selected, onSelect, arrival
                 <span className="journey-seat"><SeatChance chance={arrival.chance} expectedFree={arrival.expectedFree} live={arrival.live} compact /></span>
               )}
             </button>
+            {isSelected && <FollowLive journey={journey} dayCode={dayCode} clock={clock} arrival={arrival} />}
             {isSelected && <Legs journey={journey} id={legsId} />}
           </li>
         );

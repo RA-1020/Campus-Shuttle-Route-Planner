@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { browser, startDb, stopDb } from './helpers.js';
 import { syncGeo } from '../seed/seed.js';
-import { loadFleet, simulatorTick, snapshot } from '../src/live/hub.js';
+import { arrivalsAt, loadFleet, runInfo, simulatorTick, snapshot } from '../src/live/hub.js';
 import { refreshNetwork } from '../src/live/network.js';
 import { estimatePosition, nearestRoad, roadPath } from '../src/lib/roads.js';
 import { metres } from '../seed/geo-check.js';
@@ -175,5 +175,34 @@ describe('Campus roads', () => {
     const errors = stops.map((s) => metres(estimatePosition(s.x, s.y, stops.filter((o) => o !== s)), [s.lng, s.lat])).sort((a, b) => a - b);
     assert.ok(errors.at(-1) < 200, `worst ${Math.round(errors.at(-1))} m`);
     assert.ok(errors[Math.floor(errors.length / 2)] < 100);
+  });
+});
+
+describe('Following a planned run', () => {
+  const morning = new Date('2026-12-21T04:00:00Z'); // Monday 9:00 am on campus
+  before(async () => {
+    await startDb();
+    await refreshNetwork();
+    await loadFleet();
+    await simulatorTick(morning);
+  });
+  after(stopDb);
+
+  it('names the shuttle for each arrival, the same one the live map shows', () => {
+    const { arrivals } = arrivalsAt('seecs', { now: morning, limit: 12 });
+    assert.ok(arrivals.length > 0);
+    for (const a of arrivals) {
+      const info = runInfo(a.run, 'seecs', morning);
+      assert.equal(info.run.vehicle, a.vehicle);
+      assert.equal(info.arrival.eta, a.eta);
+    }
+    const live = arrivals.find((a) => a.live);
+    if (live) assert.equal(snapshot(morning).vehicles.find((v) => v.id === live.vehicle).run, live.run);
+  });
+
+  it('has nothing for a run that does not exist or at the weekend, and answers 404', async () => {
+    assert.equal(runInfo('ring.0.1', 'seecs', morning), null);
+    assert.equal(runInfo('ring.0.540', 'seecs', new Date('2026-12-20T04:00:00Z')), null);
+    assert.equal((await (await browser()).get('/api/live/runs/ring.0.1')).status, 404);
   });
 });

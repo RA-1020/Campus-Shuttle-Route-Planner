@@ -4,10 +4,12 @@ import TripForm from '../components/TripForm.jsx';
 import { ConfirmButton, LoadError, RouteChain, Segmented, Skeleton, StatusPanel, Tag } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
+import { useLive } from '../context/LiveContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { del, post, put } from '../api.js';
 import { useApi, useDebounced, useDocumentTitle } from '../hooks.js';
 import { WEEK, dayCodeFor, formatTime, planTrip, serviceKeyFor, toMinutes } from '../lib/planner.js';
+import { canFollow, journeyLink } from '../lib/ride.js';
 import { daysText, journeyCrowding, stopName } from '../lib/journey.js';
 
 // Today if it is one of the trip's days, otherwise its next day.
@@ -36,7 +38,7 @@ function nextShuttle(trip) {
   const best = result.journeys[0];
   if (result.status === 'ok') {
     const crowd = journeyCrowding(best, day);
-    return { ...next, time: formatTime(best.board), note: `arrives ${formatTime(best.arrive)}`, routes: best.legs.map((l) => l.route), tag: crowd === 'full' ? 'Likely full' : crowd === 'busy' ? 'Busy' : '' };
+    return { ...next, best, time: formatTime(best.board), note: `arrives ${formatTime(best.arrive)}`, routes: best.legs.map((l) => l.route), tag: crowd === 'full' ? 'Likely full' : crowd === 'busy' ? 'Busy' : '' };
   }
   return { ...next, time: 'Walk', note: `about ${result.walk} min`, routes: [], tag: '' };
 }
@@ -44,7 +46,9 @@ function nextShuttle(trip) {
 function TripCard({ trip, editing, onEdit, onDelete }) {
   const navigate = useNavigate();
   const net = useNetwork();
+  const { snapshot } = useLive();
   const next = net.status === 'ready' ? nextShuttle(trip) : null;
+  const follow = next?.best && canFollow(next.best, next.code, snapshot?.clock);
   const plan = () => {
     const params = new URLSearchParams({ from: trip.from, to: trip.to, day: next?.code || 'mon', mode: trip.mode, time: trip.time });
     if (trip.mode === 'arrive' && trip.early !== 5) params.set('early', trip.early);
@@ -68,7 +72,8 @@ function TripCard({ trip, editing, onEdit, onDelete }) {
         </div>
       )}
       <div className="trip-actions">
-        <button type="button" className="trip-action trip-action-primary" onClick={plan}>Plan</button>
+        {follow && <Link className="trip-action trip-action-primary" to={journeyLink(next.best)} state={{ ride: true }}>Follow live</Link>}
+        <button type="button" className={`trip-action${follow ? '' : ' trip-action-primary'}`} onClick={plan}>Plan</button>
         <button type="button" className="trip-action" aria-label={`Edit ${trip.label}`} onClick={() => onEdit(trip)}>Edit</button>
         <ConfirmButton label={`Delete ${trip.label}`} onConfirm={() => onDelete(trip)}>Delete</ConfirmButton>
       </div>

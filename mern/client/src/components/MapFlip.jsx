@@ -10,6 +10,9 @@ const GeoMap = lazy(loadGeoMap);
 const KEY = 'campusShuttle.mapView';
 const TURN_MS = 700;
 
+// Once someone turns back to the diagram, the map stops opening by itself until they reload.
+let prefersDiagram = false;
+
 function readView() {
   try { return localStorage.getItem(KEY) === 'map' ? 'map' : 'diagram'; } catch { return 'diagram'; }
 }
@@ -63,12 +66,13 @@ export default function useMapFlip({ available, force = false }) {
 
   useEffect(() => { if (force && available) setMounted(true); }, [force, available]);
 
+  const keep = useRef(true); // whether this turn becomes the saved choice
   const startTurn = useCallback((to) => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTurn(to === 'map' ? 'to-map' : 'to-diagram');
     clearTimeout(timer.current);
     timer.current = setTimeout(() => { setView(to); setTurn(null); }, reduce ? 200 : TURN_MS);
-    try { localStorage.setItem(KEY, to); } catch { /* storage blocked */ }
+    if (keep.current) try { localStorage.setItem(KEY, to); } catch { /* storage blocked */ }
   }, []);
 
   const change = useCallback((to) => {
@@ -80,6 +84,19 @@ export default function useMapFlip({ available, force = false }) {
     }
     startTurn(to);
   }, [wanted, turn, ready, startTurn]);
+
+  const choose = useCallback((to) => {
+    prefersDiagram = to === 'diagram';
+    keep.current = true;
+    change(to);
+  }, [change]);
+
+  // Turns to the map as part of the trip (a departure was picked), without changing the saved choice.
+  const openMap = useCallback(() => {
+    if (!available || failed || prefersDiagram || wanted === 'map' || turn) return;
+    keep.current = false;
+    change('map');
+  }, [available, failed, wanted, turn, change]);
 
   const onReady = useCallback(() => {
     setReady(true);
@@ -124,12 +141,12 @@ export default function useMapFlip({ available, force = false }) {
   const switcher = (
     <MapViewSwitch
       view={wanted}
-      onChange={change}
+      onChange={choose}
       loading={wanted === 'map' && !ready && mounted}
       disabled={!available || Boolean(failed)}
       reason={failed || 'Street map coordinates are not loaded.'}
     />
   );
 
-  return { view, render, switcher, canMap: available && !failed, showingMap: (force && mounted) || (view === 'map' && !turn) };
+  return { view, render, switcher, openMap, canMap: available && !failed, showingMap: (force && mounted) || (view === 'map' && !turn) };
 }

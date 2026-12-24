@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -110,11 +110,17 @@ export default function Layout() {
   const location = useLocation();
   const main = useRef(null);
 
-  // Close the mobile menu and move focus to the page after navigation.
+  // Close the mobile menu and move focus to the page after navigation. A new page starts at the
+  // top; going back returns to where the reader was.
+  const cameBack = useNavigationType() === 'POP';
+  const places = useRef({});
   useEffect(() => {
     setMenuOpen(false);
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: (cameBack && places.current[location.pathname]) || 0, behavior: 'instant' });
     main.current?.focus({ preventScroll: true });
+    const remember = () => { places.current[location.pathname] = window.scrollY; };
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => window.removeEventListener('scroll', remember);
   }, [location.pathname]);
 
   const links = isAdmin ? [...LINKS, { to: '/admin', label: 'Dashboard' }]

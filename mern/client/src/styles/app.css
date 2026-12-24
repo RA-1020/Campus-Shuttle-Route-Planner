@@ -3285,3 +3285,131 @@ body,
     display: none;
   }
 }
+
+/* ---------- From plan to ride: following a chosen departure ---------- */
+
+.follow-live {
+  gap: 10px;
+  margin: 2px 18px 14px;
+}
+
+.follow-live:hover {
+  text-decoration: none;
+}
+
+.follow-live-eta {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-later {
+  padding: 0 18px 12px;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.board-follow {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+a.trip-action {
+  display: inline-flex;
+  align-items: center;
+}
+
+a.trip-action:hover {
+  text-decoration: none;
+}
+
+.trip-status {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.trip-status-title {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.trip-status .button {
+  margin-top: 6px;
+}
+
+.trip-status .button:hover {
+  text-decoration: none;
+}
+
+.trip-card-live {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 20px 22px;
+}
+
+.trip-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trip-card-step {
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.ride-mark {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+@media (max-width: 719px) {
+  /* With a trip chosen, the map comes first and the departures sit under it. */
+  .plan-grid.has-trip {
+    grid-template-areas:
+      "form"
+      "map"
+      "results";
+  }
+
+  .has-trip .map-panel {
+    padding: 12px;
+    scroll-margin-top: calc(var(--header-height) + 8px);
+  }
+
+  .has-trip .flip,
+  .has-trip .map-scroll {
+    height: 38dvh;
+  }
+
+  .has-trip .flip-diagram,
+  .has-trip .map-scroll {
+    overflow: auto;
+  }
+
+  .has-trip .map-legend,
+  .has-trip .map-hint {
+    display: none;
+  }
+
+  .board-follow {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .follow-live {
+    width: calc(100% - 36px);
+  }
+}

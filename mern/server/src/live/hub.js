@@ -171,37 +171,59 @@ export function arrivalsAt(stopId, { limit = 6, horizon = 60, now = new Date() }
   if (t.dayKey === 'weekend') return { clock: t, arrivals: [] };
   const list = [];
   for (const run of schedule(t.dayKey)) {
-    const ids = runStops(run.dir);
-    const mins = runMinutes(run.dir);
-    const idx = ids.indexOf(stopId);
-    if (idx === -1 || idx === ids.length - 1) continue;
-    const scheduled = run.dep + mins[idx];
-    if (scheduled < t.minutes - 40 || scheduled > t.minutes + horizon) continue;
-    const vehicle = fleet.vehicles.get(run.vehicle);
-    if (!vehicle) continue;
-
-    const state = live.get(run.vehicle);
-    const isLive = state && state.run === run.id && (now - new Date(state.at)) / 1000 <= STALE_SECONDS;
-    if (isLive && state.stopIndex >= idx && (state.moving || state.stopIndex > idx)) continue; // already passed
-    const delay = isLive ? state.delay || 0 : 0;
-    const eta = scheduled + delay - t.minutes;
-    if (eta < -0.5 || eta > horizon) continue;
-
-    const from = isLive ? state.stopIndex + 1 : 0;
-    const onboard = isLive ? state.occupied : 0;
-    const path = [];
-    for (let k = Math.min(from, idx); k <= idx; k++) path.push({ stopIndex: k, stop: ids[k], minutes: run.dep + mins[k] });
-    const seats = predictSeats({ route: run.route, dir: run.dirIndex, dayKey: t.dayKey, seats: vehicle.seats, onboard, path });
-    const out = ['out-of-service', 'breakdown'].includes(vehicle.status.state);
-    list.push({
-      vehicle: run.vehicle, route: run.route, dir: run.dirIndex, heading: run.dir.heading, short: run.dir.short,
-      scheduled: Math.round(scheduled), eta: Math.max(0, Math.round(eta)), delay, live: Boolean(isLive),
-      stale: Boolean(state && state.run === run.id && !isLive), onboard: isLive ? onboard : null, seats: vehicle.seats,
-      expectedFree: seats.expectedFree, chance: seats.chance, status: vehicle.status, cancelled: out,
-    });
+    const idx = runStops(run.dir).indexOf(stopId);
+    const arrival = arrivalOf(run, idx, t, now, horizon);
+    if (arrival) list.push(arrival);
   }
   list.sort((a, b) => a.eta - b.eta);
   return { clock: { minutes: Math.floor(t.minutes), dayKey: t.dayKey, demo: t.demo }, arrivals: list.slice(0, limit) };
+}
+
+// One run reaching its stop number `idx`, or null once it has passed or is too far off.
+function arrivalOf(run, idx, t, now, horizon) {
+  const ids = runStops(run.dir);
+  const mins = runMinutes(run.dir);
+  if (idx === -1 || idx === ids.length - 1) return null;
+  const scheduled = run.dep + mins[idx];
+  if (scheduled < t.minutes - 40 || scheduled > t.minutes + horizon) return null;
+  const vehicle = fleet.vehicles.get(run.vehicle);
+  if (!vehicle) return null;
+
+  const state = live.get(run.vehicle);
+  const isLive = state && state.run === run.id && (now - new Date(state.at)) / 1000 <= STALE_SECONDS;
+  if (isLive && state.stopIndex >= idx && (state.moving || state.stopIndex > idx)) return null; // already passed
+  const delay = isLive ? state.delay || 0 : 0;
+  const eta = scheduled + delay - t.minutes;
+  if (eta < -0.5 || eta > horizon) return null;
+
+  const from = isLive ? state.stopIndex + 1 : 0;
+  const onboard = isLive ? state.occupied : 0;
+  const path = [];
+  for (let k = Math.min(from, idx); k <= idx; k++) path.push({ stopIndex: k, stop: ids[k], minutes: run.dep + mins[k] });
+  const seats = predictSeats({ route: run.route, dir: run.dirIndex, dayKey: t.dayKey, seats: vehicle.seats, onboard, path });
+  return {
+    run: run.id, vehicle: run.vehicle, route: run.route, dir: run.dirIndex, heading: run.dir.heading, short: run.dir.short,
+    scheduled: Math.round(scheduled), eta: Math.max(0, Math.round(eta)), delay, live: Boolean(isLive),
+    stale: Boolean(state && state.run === run.id && !isLive), onboard: isLive ? onboard : null, seats: vehicle.seats,
+    expectedFree: seats.expectedFree, chance: seats.chance, status: vehicle.status, cancelled: isOut(vehicle),
+  };
+}
+
+const isOut = (vehicle) => ['out-of-service', 'breakdown'].includes(vehicle.status.state);
+
+// Which shuttle drives a timetable run today, and how it is doing on the way to one of its stops.
+// Lets a planned trip follow the exact shuttle it will use. Null if there is no such run today.
+export function runInfo(runId, stopId, now = new Date()) {
+  const t = campusTime(now);
+  if (t.dayKey === 'weekend') return null;
+  const run = schedule(t.dayKey).find((r) => r.id === runId);
+  const vehicle = run && fleet.vehicles.get(run.vehicle);
+  if (!vehicle) return null;
+  return {
+    clock: { minutes: Math.floor(t.minutes), dayKey: t.dayKey, demo: t.demo },
+    run: { id: run.id, vehicle: run.vehicle, route: run.route, dir: run.dirIndex, departs: run.dep, status: vehicle.status, cancelled: isOut(vehicle) },
+    arrival: stopId ? arrivalOf(run, runStops(run.dir).indexOf(stopId), t, now, 24 * 60) : null,
+  };
 }
 
 export function broadcast(payload = snapshot()) {

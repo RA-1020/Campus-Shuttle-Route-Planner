@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Stop } from '../models/Network.js';
 import { StopEvent } from '../models/StopEvent.js';
 import { asyncRoute, badRequest, notFound } from '../lib/errors.js';
-import { arrivalsAt, modelInfo, snapshot, subscribe } from '../live/hub.js';
+import { arrivalsAt, modelInfo, snapshot, subscribe, runInfo } from '../live/hub.js';
 
 const router = Router();
 
@@ -23,6 +23,13 @@ router.get('/live/stops/:id', asyncRoute(async (req, res) => {
   const limit = Math.min(12, Math.max(1, Number(req.query.limit) || 6));
   res.json(arrivalsAt(req.params.id, { limit }));
 }));
+
+// GET /api/live/runs/:id?stop=: the shuttle driving a timetable run today, and its arrival at a stop.
+router.get('/live/runs/:id', (req, res) => {
+  const info = runInfo(req.params.id, typeof req.query.stop === 'string' ? req.query.stop : '');
+  if (!info) throw notFound('No shuttle runs that trip today.');
+  res.json(info);
+});
 
 // GET /api/live/model: how accurate the seat model has been.
 router.get('/live/model', (_req, res) => res.json({ model: modelInfo() }));

@@ -6,9 +6,11 @@ import { hasGeo } from '../lib/geo.js';
 import JourneyList from '../components/JourneyList.jsx';
 import { DayPicker, Field, StatusPanel, StopOptions, Swatch, Toggle, LoadError } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
+import { useLive } from '../context/LiveContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
 import { dayCodeFor, getConfig, getRoutes, planTrip, serviceKeyFor, toInputTime, toMinutes } from '../lib/planner.js';
+import { canFollow, journeyLink, runOf } from '../lib/ride.js';
 import { pauseText, summaryFor, walkText } from '../lib/journey.js';
 
 const EXAMPLES = [
@@ -55,6 +57,8 @@ export default function PlanPage() {
   const [selected, setSelected] = useState(0);
   const [legendRoute, setLegendRoute] = useState(null);
   const results = useRef(null);
+  const mapPanel = useRef(null);
+  const [searches, setSearches] = useState(0);
   const searched = params.has('from') && params.has('to');
   const ready = net.status === 'ready';
   const flip = useMapFlip({ available: ready && hasGeo(net.network) });
@@ -74,6 +78,15 @@ export default function PlanPage() {
   }, [ready, searched, params, net.version]);
 
   useEffect(() => { setForm(formFromParams(params)); setSelected(0); }, [params]);
+
+  // After a search, bring its answer into view once the page has rearranged around it.
+  // On a phone the map sits above the departures, so start there.
+  useEffect(() => {
+    if (!searches) return;
+    const phone = window.matchMedia?.('(max-width: 719px)').matches;
+    const target = phone && result?.status === 'ok' ? mapPanel.current : results.current;
+    if (target && (phone || target.getBoundingClientRect().top > window.innerHeight * 0.6)) target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [searches]);
 
   function validate(f) {
     const e = {};
@@ -101,10 +114,8 @@ export default function PlanPage() {
     if (!f.transfer) next.changes = 'off';
     setParams(next);
     setLegendRoute(null);
-    requestAnimationFrame(() => {
-      const top = results.current?.getBoundingClientRect().top;
-      if (top > window.innerHeight * 0.6) results.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    flip.openMap(); // the page turns to the streets to show the trip
+    setSearches((n) => n + 1);
   }
 
   // Live re-plan when the day or "Allow changes" changes after a search.
@@ -133,17 +144,35 @@ export default function PlanPage() {
     } catch { /* cancelled */ }
   }
 
+  function pickJourney(index) {
+    setSelected(index);
+    setLegendRoute(null);
+    flip.openMap();
+  }
+
   // Within the next hour today, ask the live system for seat chances at the start stop.
-  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
-  const soon = result && result.query.dayCode === dayCodeFor(new Date()) && result.journeys[0]
-    && result.journeys[0].board - nowMinutes <= 60 && result.journeys[0].board >= nowMinutes - 1;
-  const live = useApi(soon ? `/live/stops/${result.query.from}?limit=12` : null, { enabled: Boolean(soon), interval: 20000 });
+  const { snapshot, vehicles = [] } = useLive();
+  const clock = snapshot?.clock;
+  const soon = Boolean(result?.journeys[0] && canFollow(result.journeys[0], result.query.dayCode, clock));
+  const live = useApi(soon ? `/live/stops/${result.query.from}?limit=12` : null, { enabled: soon, interval: 20000 });
 
   const shown = result ? (result.status === 'late' && result.late ? [result.late] : result.journeys) : [];
   const journey = shown[Math.min(selected, shown.length - 1)];
-  const closures = net.activeAlerts.filter((a) => a.severity === 'closure');
-  const closedRoutes = closures.flatMap((a) => a.routes);
-  const closedStops = closures.flatMap((a) => a.stops);
+
+  // A plan opened from a link, or come back to, turns to the map as well.
+  const { openMap, canMap } = flip;
+  const hasTrip = shown.length > 0;
+  useEffect(() => { if (hasTrip && canMap) openMap(); }, [hasTrip, canMap]);
+
+  // Stable lists, so the maps only redraw when something really changes.
+  const closures = useMemo(() => net.activeAlerts.filter((a) => a.severity === 'closure'), [net.activeAlerts]);
+  const closedRoutes = useMemo(() => closures.flatMap((a) => a.routes), [closures]);
+  const closedStops = useMemo(() => closures.flatMap((a) => a.stops), [closures]);
+  const legend = useMemo(() => (legendRoute ? [legendRoute] : []), [legendRoute]);
+  // The chosen trip's own shuttle, once it is on the road.
+  const firstRun = journey && result && canFollow(journey, result.query.dayCode, clock) ? runOf(journey.legs[0]) : null;
+  const coming = useMemo(() => (firstRun ? vehicles.filter((v) => v.run === firstRun) : []), [firstRun, vehicles]);
+  const followTrip = () => navigate(journeyLink(journey), { state: { ride: true } });
   const today = dayCodeFor(new Date());
 
   return (
@@ -154,7 +183,7 @@ export default function PlanPage() {
           <p className="lede">Shuttle times across NUST H‑12, with live seats from the shuttles and alerts from the shuttle office.</p>
         </div>
 
-        <div className="plan-grid">
+        <div className={`plan-grid${shown.length ? ' has-trip' : ''}`}>
           <form className="panel plan-form" noValidate onSubmit={(e) => { e.preventDefault(); search(); }} aria-busy={!ready}>
             <fieldset className="trip-fields">
               <legend className="visually-hidden">Trip</legend>
@@ -248,7 +277,7 @@ export default function PlanPage() {
                   <p className="results-text">{summaryFor(result).text}</p>
                 </div>
                 {shown.length > 0 && (
-                  <JourneyList journeys={shown} day={result.query.day} selected={selected} onSelect={setSelected} arrivals={soon ? live.data?.arrivals || [] : []} />
+                  <JourneyList journeys={shown} day={result.query.day} dayCode={result.query.dayCode} clock={clock} selected={selected} onSelect={pickJourney} arrivals={soon ? live.data?.arrivals || [] : []} />
                 )}
                 <p className="walk-note">{walkText(result)}</p>
                 {pauseText(result.query) && <p className="walk-note">{pauseText(result.query)}</p>}
@@ -275,17 +304,19 @@ export default function PlanPage() {
             )}
           </section>
 
-          <figure className="map-panel panel">
+          <figure className="map-panel panel" ref={mapPanel}>
             {ready ? (
               <>
                 <div className="map-toolbar">
                   {flip.switcher}
-                  <span className="map-hint">Tap two stops to plan.</span>
+                  <span className="map-hint">{coming.length ? 'Your shuttle is on the way. Tap it to follow.' : 'Tap two stops to plan.'}</span>
                 </div>
                 {flip.render(
                   <ShuttleMap
                     journey={legendRoute ? null : journey}
-                    focusRoutes={legendRoute ? [legendRoute] : []}
+                    focusRoutes={legend}
+                    vehicles={coming}
+                    onVehicleClick={followTrip}
                     closedRoutes={closedRoutes}
                     closedStops={closedStops}
                     marked={marked}
@@ -293,7 +324,9 @@ export default function PlanPage() {
                   />,
                   {
                     journey: legendRoute ? null : journey,
-                    focusRoutes: legendRoute ? [legendRoute] : [],
+                    focusRoutes: legend,
+                    vehicles: coming,
+                    onVehicleClick: followTrip,
                     closedRoutes,
                     closedStops,
                     marked,

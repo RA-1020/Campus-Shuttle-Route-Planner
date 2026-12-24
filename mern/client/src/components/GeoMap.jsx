@@ -2,7 +2,8 @@
 // to it, so the rest of the site never pays for it.
 //   Live: shuttles glide along the real roads between 5-second sensor updates;
 //         tap one to follow it with a tilted 3D camera. Moving the map by hand
-//         pauses the camera; it never fights the rider's fingers.
+//         pauses the camera; it never fights the rider's fingers. While a rider waits
+//         (`waitAt`), it frames their stop and the shuttle's way there, closing in as it comes.
 //   Plan: the chosen journey is drawn on the real roads.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
@@ -133,7 +134,7 @@ const edgePad = (el) => ((el?.clientWidth || 0) < 480 ? 10 : 40);
 export default function GeoMap({
   vehicles = NONE, journey = null, focusRoutes = NONE, closedRoutes = NONE, closedStops = NONE, marked = NO_MARKS,
   onStopClick, selectedVehicle, onVehicleClick, onReady, onError, label = 'Street map', active = true,
-  follow = false, paused = false, onFollowPause, fullScreen = false, bottomInset = 0,
+  follow = false, paused = false, onFollowPause, fullScreen = false, bottomInset = 0, waitAt = null,
 }) {
   const box = useRef(null);
   const mapRef = useRef(null);
@@ -143,7 +144,7 @@ export default function GeoMap({
   const [ready, setReady] = useState(false);
   const handsOnUntil = useRef(0);   // the rider is touching the map until this time
   const engaged = useRef(null);     // the shuttle the camera has moved in on
-  latest.current = { onReady, onError, vehicles, journey, focusRoutes, closedRoutes, closedStops, marked, onStopClick, onVehicleClick, selectedVehicle, follow, paused, onFollowPause, bottomInset };
+  latest.current = { onReady, onError, vehicles, journey, focusRoutes, closedRoutes, closedStops, marked, onStopClick, onVehicleClick, selectedVehicle, follow, paused, onFollowPause, bottomInset, waitAt };
 
   const refreshData = useCallback(() => {
     const map = mapRef.current;
@@ -278,7 +279,7 @@ export default function GeoMap({
   // Fit the journey when it changes.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !journey) return;
+    if (!map || !ready || !journey || latest.current.follow) return;
     const pts = journey.legs.flatMap(legLine);
     if (pts.length) map.fitBounds(bounds(pts), { padding: 60, duration: 700, maxZoom: 17 });
   }, [journey, ready]);
@@ -380,6 +381,37 @@ export default function GeoMap({
       }
     };
 
+    let view = null; // the framing being moved to, worked out twice a second
+    let viewAt = 0;
+    const frameWait = (l, target, now, dt) => {
+      const { point, run, stopIndex } = l.waitAt;
+      const starting = engaged.current !== 'wait';
+      if (starting || !view || now - viewAt > 500) {
+        viewAt = now;
+        const pts = [point];
+        if (target) {
+          pts.push(target.at);
+          // Include the road between them, so a shuttle coming round the loop stays in the picture.
+          const { cum, points, stopAt } = target.line;
+          if (target.runKey.endsWith(`.${run}`)) points.forEach((p, i) => { if (cum[i] > target.shown && cum[i] < stopAt[stopIndex]) pts.push(p); });
+        }
+        const next = map.cameraForBounds(bounds(pts), { padding: { top: 70, left: 44, right: 60, bottom: l.bottomInset + 44 }, maxZoom: 17, bearing: 0 });
+        if (next) view = { center: [next.center.lng, next.center.lat], zoom: next.zoom };
+      }
+      if (!view) return;
+      if (starting) {
+        engaged.current = 'wait';
+        map.easeTo({ ...view, pitch: 0, bearing: 0, padding: { top: 0, left: 0, right: 0, bottom: 0 }, duration: 1100, easing: easeInOut });
+        return;
+      }
+      if (map.isMoving()) return;
+      const centre = map.getCenter();
+      const away = [view.center[0] - centre.lng, view.center[1] - centre.lat, view.zoom - map.getZoom()];
+      if (Math.abs(away[0]) + Math.abs(away[1]) < 2e-6 && Math.abs(away[2]) < 0.002) return;
+      const k = reduce ? 1 : 1 - Math.exp(-dt / 700);
+      map.jumpTo({ center: [centre.lng + away[0] * k, centre.lat + away[1] * k], zoom: map.getZoom() + away[2] * k });
+    };
+
     const moveCamera = (now, dt) => {
       const l = latest.current;
       const target = l.follow ? markers.current.get(l.selectedVehicle)?.anim : null;
@@ -394,7 +426,9 @@ export default function GeoMap({
         return;
       }
       if (l.paused) { engaged.current = 'paused'; return; }
-      if (!target || now < handsOnUntil.current) return;
+      if (now < handsOnUntil.current) return;
+      if (l.waitAt) { frameWait(l, target, now, dt); return; }
+      if (!target) return;
       const padding = { top: 0, left: 0, right: 0, bottom: l.bottomInset };
       const centre = map.getCenter();
       const far = !map.isMoving() && metres([centre.lng, centre.lat], target.at) > 400;

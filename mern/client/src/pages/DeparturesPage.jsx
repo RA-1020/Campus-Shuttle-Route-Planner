@@ -1,8 +1,9 @@
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { SeatChance } from '../components/Seats.jsx';
 import { Field, LoadError, RouteBadge, Skeleton, StatusPanel, StopOptions, Tag } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
+import { tripLink } from '../lib/ride.js';
 import { dayCodeFor, firstDeparture, formatTime, getRoutes, getService, getStop, getStops, nextServiceDay, serviceKeyFor, toMinutes } from '../lib/planner.js';
 
 const HOME_KEY = 'campusShuttle.homeStop';
@@ -91,6 +92,7 @@ export default function DeparturesPage() {
                       <p className="board-when">
                         <span className="board-count">{a.eta <= 0 ? 'Now' : <>{a.eta}<small> min</small></>}</span>
                         <time className="board-clock">{a.live ? `${a.onboard}/${a.seats} on board` : `due ${formatTime(a.scheduled + a.delay)}`}</time>
+                        {!a.cancelled && a.run && <Link className="board-follow" to={tripLink([{ run: a.run, from: stop }])} state={{ ride: true }} aria-label={`Follow ${a.vehicle} live`}>Follow live</Link>}
                       </p>
                     </li>
                   );

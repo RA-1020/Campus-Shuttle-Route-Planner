@@ -26,6 +26,7 @@ how many seats will be left further along the route.
 - **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads (the outer roads only, as on campus), with stops at the real drop-offs and timetable minutes worked out from the road distances; a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view: drag the map to look around, then re-centre. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
 - **Light, dark or automatic theme**, remembered on each device.
 - **Built for one hand on a phone.** The everyday pages sit in a bar along the bottom. Tapping a shuttle opens a full-screen ride view with its free seats, next stop and the stops ahead in a sheet that swipes up and away, and the phone's back button closes it. Inside a page one finger scrolls and two move the map, so the map never traps the page.
+- **From plan to ride.** Pick a departure and the page turns to the street map. "Follow live" then finds the exact shuttle that will drive that trip and keeps it and your stop in view while it comes, counts down the stops, says when to get on, off or change, and moves on to the next shuttle. It also starts from Departures and My trips, for trips within the next hour. The trip is in the address, so it can be shared.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
 The trip-planning algorithm (up to two changes, headways from shuttle counts, the Friday Jummah
@@ -126,6 +127,7 @@ cover normal and refused operations:
   - readings that do not fit the shuttle (422);
   - a good reading accepted (202) and shown live;
   - load cells overruling bags;
+  - a planned run names the same shuttle the live map shows, and an unknown one is refused (404);
   - a new key replaces the old one, and a switched-off shuttle is refused;
 - **seat model:** the trained model beats the timetable guess, seat chances stay between 0 and 1, seat history summary;
 - **drivers and approvals:**

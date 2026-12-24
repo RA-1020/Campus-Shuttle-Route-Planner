@@ -8,7 +8,7 @@ import { stopName, stopsAhead } from '../lib/journey.js';
 
 const SWIPE = 48; // pixels before a drag counts
 
-export default function RideSheet({ v, id, direction, connection, paused, onRecentre, onClose, onHeight }) {
+export default function RideSheet({ v, id, direction, connection, paused, onRecentre, onClose, onHeight, trip = null, leg = null }) {
   const [open, setOpen] = useState(false);
   const [drag, setDrag] = useState(0);
   const box = useRef(null);
@@ -31,7 +31,7 @@ export default function RideSheet({ v, id, direction, connection, paused, onRece
   }, [onHeight]);
 
   const down = (e) => {
-    if (e.target.closest('.ride-close, a')) return;
+    if (e.target.closest('button, a')) return;
     start.current = e.clientY;
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -48,7 +48,9 @@ export default function RideSheet({ v, id, direction, connection, paused, onRece
   const cancel = () => { start.current = null; setDrag(0); };
 
   const free = v ? v.seats - v.occupied : 0;
-  const ahead = v && direction ? stopsAhead(v, direction) : [];
+  // While waiting for a planned shuttle its stops ahead belong to its earlier run, so leave them out.
+  const ahead = v && direction && (!leg || v.run === leg.run) ? stopsAhead(v, direction) : [];
+  const mark = (s) => (!leg ? '' : s.index === leg.fromIndex ? 'Get on' : s.index === leg.toIndex ? 'Get off' : '');
   const next = ahead[0];
   const here = v && direction && !v.moving ? direction.stops[v.stopIndex] : null;
 
@@ -58,19 +60,20 @@ export default function RideSheet({ v, id, direction, connection, paused, onRece
       className={`ride-sheet${open ? ' is-open' : ''}${drag ? ' is-dragging' : ''}`}
       style={{ '--route': direction?.route.color, transform: drag ? `translateY(${drag}px)` : undefined }}
       role="dialog"
-      aria-label={`Riding along with ${id}`}
+      aria-label={leg ? 'Your trip, live' : `Riding along with ${id}`}
       tabIndex={-1}
     >
-      {paused && v && <button type="button" className="ride-recentre" onClick={onRecentre}>Re-centre on {id}</button>}
+      {paused && (v || leg) && <button type="button" className="ride-recentre" onClick={onRecentre}>{leg ? 'Re-centre' : `Re-centre on ${id}`}</button>}
       <div className="ride-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         <span className="ride-grip" aria-hidden="true" />
         <div className="ride-title">
-          <strong className="vehicle-id">{id}</strong>
+          <strong className="vehicle-id">{id || 'Your shuttle'}</strong>
           {direction && <RouteBadge route={direction.route} />}
           <button type="button" className="ride-close" aria-label="Close and go back to the list" onClick={onClose}>×</button>
         </div>
-        {!v && <p className="ride-next">Finding this shuttle…</p>}
-        {v && (
+        {trip}
+        {!v && !trip && <p className="ride-next">Finding this shuttle…</p>}
+        {v && !trip && (
           <>
             <div className="ride-seats">
               <p className="vehicle-free"><strong>{free}</strong> of {v.seats} seats free</p>
@@ -99,7 +102,7 @@ export default function RideSheet({ v, id, direction, connection, paused, onRece
               {ahead.map((s) => (
                 <li key={s.index}>
                   <Link to={`/departures?stop=${s.stop}`}>
-                    <span>{stopName(s.stop)}</span>
+                    <span>{stopName(s.stop)}{mark(s) && <span className="ride-mark">{mark(s)}</span>}</span>
                     <span className="ride-eta">{s.minutes < 1 ? 'Now' : `${s.minutes} min`}</span>
                   </Link>
                 </li>

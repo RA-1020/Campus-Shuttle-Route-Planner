@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-const LiveContext = createContext({ status: 'connecting', snapshot: null });
+const LiveContext = createContext({ status: 'connecting', snapshot: null, vehicles: [] });
 
 // One server-sent-events connection for the whole app: shuttle positions and
 // seats as the sensors report them, pushed every 5 seconds.
