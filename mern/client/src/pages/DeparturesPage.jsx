@@ -3,7 +3,7 @@ import { SeatChance } from '../components/Seats.jsx';
 import { Field, LoadError, RouteBadge, Skeleton, StatusPanel, StopOptions, Tag } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
-import { dayCodeFor, firstDeparture, formatTime, getRoutes, getService, getStop, nextServiceDay, serviceKeyFor, toMinutes } from '../lib/planner.js';
+import { dayCodeFor, firstDeparture, formatTime, getRoutes, getService, getStop, getStops, nextServiceDay, serviceKeyFor, toMinutes } from '../lib/planner.js';
 
 const HOME_KEY = 'campusShuttle.homeStop';
 const STATUS_WORDS = { delayed: 'Running late', breakdown: 'Broken down', 'out-of-service': 'Out of service' };
@@ -18,7 +18,7 @@ export default function DeparturesPage() {
   const [params, setParams] = useSearchParams();
   const wanted = params.get('stop') || homeStop() || 'seecs';
   const ready = net.status === 'ready';
-  const stop = ready && getStop(wanted) ? wanted : 'seecs';
+  const stop = ready && getStop(wanted) ? wanted : (ready && getStops()[0]?.id) || 'seecs';
   const board = useApi(ready ? `/live/stops/${stop}?limit=8` : null, { enabled: ready, interval: 15000 });
 
   if (net.status === 'loading') return <section className="section"><div className="container"><StatusPanel kind="loading" title="Loading departures…" /></div></section>;

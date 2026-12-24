@@ -4,6 +4,7 @@ import { ConfirmButton, LoadError, RouteBadge, Skeleton, StatusPanel, Tag, forma
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import NetworkEditor from '../components/NetworkEditor.jsx';
 import { patch, post } from '../api.js';
 import { useApi, useDebounced, useDocumentTitle } from '../hooks.js';
 import { WEEK, getRoutes, headway } from '../lib/planner.js';
@@ -313,6 +314,8 @@ export default function AdminPage() {
             </table>
           </div>
         </div>
+
+        <NetworkEditor />
 
         <Users />
       </div>

@@ -2675,3 +2675,48 @@ body,
     font-size: 12px;
   }
 }
+
+/* ---------- Stop and route editor ---------- */
+
+.network-form {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.network-form input[type="color"] {
+  width: 64px;
+  height: 44px;
+}
+
+.network-stops {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.network-stops li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.network-stops select,
+.network-stops input {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.network-stops select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.network-stops input {
+  width: 72px;
+}
