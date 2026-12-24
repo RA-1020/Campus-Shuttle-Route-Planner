@@ -6,7 +6,7 @@ project the boxes are **simulated** (see [Simulation](#simulation)), but the API
 
 ## What the shuttles are like
 
-The campus shuttles are golf-cart style: a front bench beside the driver and long
+The campus shuttles are open-sided: a front bench beside the driver and long
 benches behind, about 10 riders. Some benches are cushioned, others are bare moulded plastic.
 There are no individual seats, so "is seat 4 free?" is the wrong question. The useful one
 is "how much bench space is free?".
@@ -25,7 +25,7 @@ is "how much bench space is free?".
 ### Options considered and rejected
 
 - **Ceiling camera with person detection.** Counts standing riders too, but raises privacy concerns, struggles in changing light, and needs much more processing on the shuttle.
-- **Door counters (3D depth sensors).** Standard on city buses, but they count people passing through a door. Golf-cart shuttles have open sides and no doors, and the units are expensive.
+- **Door counters (3D depth sensors).** Standard on city buses, but they count people passing through a door. Open-sided shuttles have open sides and no doors, and the units are expensive.
 - **Riders reporting crowding.** Tried in an earlier version. Anyone could mark a shuttle full as a joke, and nobody reports at the moment it matters.
 
 ## How the box reads the benches

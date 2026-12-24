@@ -64,7 +64,7 @@ Seats page and the dashboard, and keeps updating live.
 
 - It cannot see how many people are waiting at a stop, so it estimates seats when the doors
   open, not your place in the queue.
-- Standing riders are not measured by bench sensors. Golf-cart shuttles have little standing room,
+- Standing riders are not measured by bench sensors. Open-sided shuttles have little standing room,
   so this matters less than on a bus.
 - The accuracy figures here come from simulated riders. Real sensor data would need its own check
   after a few weeks of running.

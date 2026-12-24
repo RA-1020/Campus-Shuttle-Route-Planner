@@ -23,8 +23,9 @@ how many seats will be left further along the route.
   - *Drivers* start a shift on a shuttle and set its status (late, broken down, out of service). The driver screen locks while the shuttle is moving. Drivers can also propose alerts.
   - *Admins* approve or reject driver proposals, post alerts, manage the fleet and device keys, and change roles.
 - **Delays are detected automatically** by comparing each shuttle's position with its timetable run. Closures from approved alerts are applied to planning straight away.
-- **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads (the outer roads only, as on campus), with stops at the real drop-offs and timetable minutes worked out from the road distances; a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
+- **A real street map** next to the route diagram on the Live and Plan pages. A page-turn switches between the two, and each device remembers its choice. Shuttles move along the actual campus roads (the outer roads only, as on campus), with stops at the real drop-offs and timetable minutes worked out from the road distances; a planned journey is drawn on the streets, and tapping a shuttle follows it with a tilted 3D view: drag the map to look around, then re-centre. The map loads only when someone opens it, so the rest of the app stays fast, and the diagram takes over if the browser cannot draw it. Road data comes from OpenStreetMap through OpenFreeMap (free, no key). How the stops were placed on the streets is in [server/seed/geo-tools/README.md](server/seed/geo-tools/README.md).
 - **Light, dark or automatic theme**, remembered on each device.
+- **Built for one hand on a phone.** The everyday pages sit in a bar along the bottom. Tapping a shuttle opens a full-screen ride view with its free seats, next stop and the stops ahead in a sheet that swipes up and away, and the phone's back button closes it. Inside a page one finger scrolls and two move the map, so the map never traps the page.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
 The trip-planning algorithm (up to two changes, headways from shuttle counts, the Friday Jummah
@@ -38,7 +39,8 @@ both the browser and the server.
 | ![Departures with chance of a seat](docs/screenshots/departures.png) | ![Seat history and model accuracy](docs/screenshots/seats.png) |
 | ![Driver screen](docs/screenshots/driver.png) | ![Dashboard: approvals and sensors](docs/screenshots/admin.png) |
 | ![Planner](docs/screenshots/plan.png) | ![My trips](docs/screenshots/trips.png) |
-| ![Live on a phone, dark mode](docs/screenshots/live-mobile-dark.png) | ![Driver screen on a phone](docs/screenshots/driver-mobile-dark.png) |
+| ![Riding along with a shuttle on a phone](docs/screenshots/ride-mobile.png) | ![Live on a phone, dark mode](docs/screenshots/live-mobile-dark.png) |
+| ![Driver screen on a phone](docs/screenshots/driver-mobile-dark.png) | |
 
 ## Run it locally
 
@@ -134,11 +136,12 @@ cover normal and refused operations:
   - proposals stay hidden until approved, and only admins can approve;
   - a proposal cannot be approved twice (409), and rejected ones never go public;
 - **admin:** dashboard and timetable edits are admin-only, fleet validation, promoting a user, an admin cannot demote themself.
-- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, every leg between 2 and 45 km/h), bad geodata is refused at startup without touching what was stored, an older database is moved to the new stop layout once with riders' trips and alerts carried over, and the security policy allows only the map host.
+- **street map:** the campus geodata passes its checks (every stop placed, stops in diagram order, every leg between 2 and 45 km/h), bad geodata is refused at startup without touching what was stored, an older database is moved to the new stop layout once with riders' trips and alerts carried over, and the security policy allows only the map host;
+- **stop and route editor:** admin-only, new stops land on a road, new routes follow the roads, moving a stop redraws its routes, a stop in use cannot be deleted (409), and the road router redraws all five seeded routes to the same length as their checked paths.
 
 To run against a real throwaway database instead, set `TEST_MONGODB_URI`. The tests drop that database.
 
-The React screens have their own tests (Vitest and Testing Library, against a pretend server):
+The React screens have their own tests (Vitest and Testing Library, against a pretend server). These need Node.js 22.12 or newer:
 
 ```bash
 npm run test:client
