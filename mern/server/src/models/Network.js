@@ -17,6 +17,7 @@ const stopSchema = new Schema({
   label: { type: String, required: true },
   mapName: String,
   extraLabel: { text: String, side: String },
+  custom: Boolean, // added or edited by an admin
 }, { versionKey: false });
 
 // route_stops and route_path from the SQL schema are embedded arrays here.
@@ -31,6 +32,7 @@ const routeSchema = new Schema({
     validate: { validator(v) { return v >= this.shuttles; }, message: 'Peak shuttles must be at least the normal number.' } },
   seats: { type: Number, required: true, min: 1, max: 60 },
   sortOrder: { type: Number, default: 0 },
+  custom: Boolean, // added or edited by an admin
   stops: { type: [{ _id: false, stop: { type: String, ref: 'Stop', required: true }, minutes: { type: Number, min: 0, required: true } }],
     validate: [(v) => v.length >= 2, 'A route needs at least two stops.'] },
   path: [{ _id: false, stop: { type: String, ref: 'Stop' }, x: Number, y: Number }],

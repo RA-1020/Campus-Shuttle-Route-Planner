@@ -7,7 +7,7 @@ import { campusTime } from './clock.js';
 import { refreshNetwork } from './network.js';
 import { dutySchedule, runMinutes, runStops } from './schedule.js';
 import { DWELL, runStateAt, simulateRun } from './sim.js';
-import { learn, loadModel, modelScore, predictSeats, saveModel } from './model.js';
+import { forgetRouteStats, learn, loadModel, modelScore, predictSeats, saveModel } from './model.js';
 
 export const STALE_SECONDS = 90;
 const live = new Map();       // vehicle id -> latest reading and where it is in its run
@@ -34,6 +34,15 @@ export async function loadFleet() {
   }
   fleet = { vehicles: map, byRoute };
   return fleet;
+}
+
+// After a route's stops change or it is deleted, forget readings tied to the old layout.
+export async function resetRoute(routeId) {
+  for (const [id, state] of live) if (state.route === routeId) live.delete(id);
+  sims.clear();
+  lastOffset.clear();
+  history.clear();
+  await forgetRouteStats(routeId);
 }
 
 export const fleetVehicle = (id) => fleet.vehicles.get(id);

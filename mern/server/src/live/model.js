@@ -112,6 +112,12 @@ export function learn(event, history = []) {
   s.dirty = true;
 }
 
+// Drops what was learned about a route whose stops changed.
+export async function forgetRouteStats(routeId) {
+  for (const key of stats.keys()) if (key.startsWith(`${routeId}:`)) stats.delete(key);
+  await StopStat.deleteMany({ _id: { $regex: `^${routeId}:` } });
+}
+
 export const modelScore = () => ({ ...score, stats: stats.size });
 
 export async function loadModel() {

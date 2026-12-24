@@ -14,6 +14,7 @@ import telemetryRoutes from './routes/telemetry.js';
 import liveRoutes from './routes/live.js';
 import driverRoutes from './routes/driver.js';
 import adminRoutes from './routes/admin.js';
+import manageRoutes from './routes/manage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, '../../client/dist');
@@ -54,6 +55,7 @@ export function createApp() {
   api.get('/health', (_req, res) => res.json({ ok: true }));
   api.use('/auth', authRoutes);
   api.use('/', networkRoutes);
+  api.use('/', manageRoutes);
   api.use('/trips', tripRoutes);
   api.use('/alerts', alertRoutes);
   api.use('/', liveRoutes);

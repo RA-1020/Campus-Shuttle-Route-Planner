@@ -30,7 +30,7 @@ export async function loadNetworkJson() {
   }]));
   return {
     settings: plannerSettings,
-    stops: stops.map(({ _id: id, ...rest }) => ({ id, ...rest })),
+    stops: stops.map(({ _id: id, custom: _c, ...rest }) => ({ id, ...rest })),
     routes: routes.map(routeToJson),
     service,
   };

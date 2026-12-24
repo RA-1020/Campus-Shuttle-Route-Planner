@@ -18,6 +18,7 @@ import { loadFleet } from '../src/live/hub.js';
 import { pretrain } from '../src/live/pretrain.js';
 import { saveModel } from '../src/live/model.js';
 import { checkGeo, withGeo } from './geo-check.js';
+import { benchesFor } from '../src/lib/benches.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const baseNetwork = JSON.parse(fs.readFileSync(path.join(here, 'network.json'), 'utf8'));
@@ -33,20 +34,6 @@ export const DEMO = {
 };
 
 const CODES = { ring: 'RR', scholars: 'SA', luqman: 'LA', west: 'WH', lake: 'LR' };
-
-// Golf-cart shuttles: a front bench beside the driver and long benches behind,
-// each split into seat-width sensor zones.
-function benchesFor(seats) {
-  const benches = [{ label: 'Front', zones: Math.min(2, seats) }];
-  let left = seats - benches[0].zones;
-  const names = ['Middle', 'Rear', 'Back'];
-  for (let i = 0; left > 0; i++) {
-    const zones = Math.min(4, left);
-    benches.push({ label: names[i] || `Bench ${i + 2}`, zones });
-    left -= zones;
-  }
-  return benches;
-}
 
 export async function seedNetwork() {
   await Promise.all([Stop.deleteMany({}), Route.deleteMany({}), ServiceDay.deleteMany({}), Settings.deleteMany({})]);
@@ -146,9 +133,9 @@ export async function syncGeo(data = geo) {
     console.warn(`Street map geodata skipped (${problems.length} problems):`, problems.slice(0, 5).join('; '));
     return { updated: false, problems };
   }
-  const stopOps = Object.entries(data.stops).map(([id, [lng, lat]]) => ({ updateOne: { filter: { _id: id }, update: { $set: { lng, lat } } } }));
+  const stopOps = Object.entries(data.stops).map(([id, [lng, lat]]) => ({ updateOne: { filter: { _id: id, custom: { $ne: true } }, update: { $set: { lng, lat } } } }));
   const routeOps = Object.entries(data.routes).map(([id, p]) => ({
-    updateOne: { filter: { _id: id }, update: { $set: { geoPath: p.map((e) => (typeof e === 'string' ? { stop: e } : { lng: e[0], lat: e[1] })) } } },
+    updateOne: { filter: { _id: id, custom: { $ne: true } }, update: { $set: { geoPath: p.map((e) => (typeof e === 'string' ? { stop: e } : { lng: e[0], lat: e[1] })) } } },
   }));
   await Stop.bulkWrite(stopOps);
   await Route.bulkWrite(routeOps);
@@ -175,9 +162,10 @@ export async function syncLayout() {
   if (stored >= wanted) return { updated: false };
 
   const ids = network.stops.map((s) => s.id);
-  await Stop.bulkWrite(network.stops.map(({ id, ...s }) => ({ replaceOne: { filter: { _id: id }, replacement: { _id: id, ...s }, upsert: true } })));
+  const kept = new Set((await Stop.find({ custom: true }).select('_id').lean()).map((s) => s._id));
+  await Stop.bulkWrite(network.stops.filter((s) => !kept.has(s.id)).map(({ id, ...s }) => ({ replaceOne: { filter: { _id: id }, replacement: { _id: id, ...s }, upsert: true } })));
   for (const r of network.routes) {
-    await Route.updateOne({ _id: r.id }, { $set: {
+    await Route.updateOne({ _id: r.id, custom: { $ne: true } }, { $set: {
       name: r.name, loop: r.loop, lapMinutes: r.lapMinutes,
       stops: r.stops.map(([stop, minutes]) => ({ stop, minutes })),
       path: r.path.map((p) => (typeof p === 'string' ? { stop: p } : { x: p[0], y: p[1] })),
@@ -194,7 +182,7 @@ export async function syncLayout() {
     alert.message = RENAMED_TEXT.reduce((text, [old, now]) => text.replaceAll(old, now), alert.message);
     await alert.save();
   }
-  await Stop.deleteMany({ _id: { $nin: ids } });
+  await Stop.deleteMany({ _id: { $nin: ids }, custom: { $ne: true } });
   await Settings.updateOne({ _id: 'planner' }, { $set: { ...network.settings } }, { upsert: true });
   console.log(`Network layout updated to edition ${wanted}.`);
   return { updated: true };
