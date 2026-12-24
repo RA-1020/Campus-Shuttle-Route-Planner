@@ -2720,3 +2720,17 @@ body,
 .network-stops input {
   width: 72px;
 }
+
+/* Let the form shrink on phones: fieldsets and grid items do not by default. */
+.network-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.network-form fieldset {
+  min-width: 0;
+}
+
+/* Hidden column labels inside a scrolling table must not widen the page. */
+.table-scroll {
+  position: relative;
+}
