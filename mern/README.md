@@ -138,6 +138,12 @@ cover normal and refused operations:
 
 To run against a real throwaway database instead, set `TEST_MONGODB_URI`. The tests drop that database.
 
+The React screens have their own tests (Vitest and Testing Library, against a pretend server):
+
+```bash
+npm run test:client
+```
+
 ## Deploy
 
 `render.yaml` describes one Render web service. Express serves both the API and the built

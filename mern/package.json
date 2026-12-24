@@ -8,7 +8,8 @@
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "seed": "npm run seed -w server",
-    "test": "npm test -w server"
+    "test": "npm test -w server",
+    "test:client": "npm test -w client"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
