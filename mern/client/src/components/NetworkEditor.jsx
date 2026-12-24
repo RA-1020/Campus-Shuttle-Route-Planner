@@ -91,8 +91,8 @@ function StopForm({ stop, onDone }) {
         {input('y', 'Diagram y', '0 (top) to 820')}
       </div>
       <div className="pair">
-        {input('lng', 'Longitude (optional)', 'Estimated if empty')}
-        {input('lat', 'Latitude (optional)', 'Estimated if empty')}
+        {input('lng', 'Longitude (optional)', stop ? 'Moves to the nearest road' : 'Estimated if empty')}
+        {input('lat', 'Latitude (optional)', stop ? 'Its routes are redrawn too' : 'Estimated if empty')}
       </div>
       <div className="form-buttons">
         <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : stop ? 'Save stop' : 'Add stop'}</button>

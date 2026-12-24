@@ -12,6 +12,7 @@ import { STOP_KINDS } from '../models/enums.js';
 import { asyncRoute, conflict, invalid, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { benchesFor } from '../lib/benches.js';
+import { estimatePosition, nearestRoad, roadPath } from '../lib/roads.js';
 import { requireRole } from '../middleware/auth.js';
 import { refreshNetwork, routeToJson } from '../live/network.js';
 import { loadFleet, resetRoute } from '../live/hub.js';
@@ -55,25 +56,24 @@ async function newId(Model, text) {
   return id;
 }
 
-// A new stop without a map position gets one estimated from its place on the
-// diagram (a straight-line fit through the other stops), so the street map stays on.
-async function estimatePosition(x, y) {
-  const known = await Stop.find({ lng: { $ne: null }, lat: { $ne: null } }).lean();
-  if (known.length < 2) return {};
-  const mean = (key) => known.reduce((sum, s) => sum + s[key], 0) / known.length;
-  const fit = (from, to, value) => {
-    const a = mean(from);
-    const b = mean(to);
-    const spread = known.reduce((sum, s) => sum + (s[from] - a) ** 2, 0);
-    const slope = spread ? known.reduce((sum, s) => sum + (s[from] - a) * (s[to] - b), 0) / spread : 0;
-    return Number((b + slope * (value - a)).toFixed(6));
-  };
-  return { lng: fit('x', 'lng', x), lat: fit('y', 'lat', y) };
+// Shuttles only stop on roads, so a stop's map position is moved to the nearest one. Without a
+// position it is estimated from the diagram, so the street map stays complete.
+const NEAR_ROAD = 250; // metres
+async function placeOnRoad({ x, y, lng, lat }) {
+  let point = [lng, lat];
+  if (lng === undefined) {
+    const known = await Stop.find({ lng: { $ne: null }, lat: { $ne: null } }).lean();
+    point = estimatePosition(x, y, known);
+    if (!point) return {};
+  }
+  const road = nearestRoad(point);
+  if (lng !== undefined && road.away > NEAR_ROAD) throw invalid({ lng: 'That point is not near a campus road. Check the two numbers.' });
+  return { lng: road.at[0], lat: road.at[1] };
 }
 
 router.post('/stops', admin, asyncRoute(async (req, res) => {
   const data = parse(stopSchema, req.body);
-  const position = data.lng === undefined ? await estimatePosition(data.x, data.y) : {};
+  const position = await placeOnRoad(data);
   const stop = await Stop.create({ _id: await newId(Stop, data.name), ...data, ...position, label: 's', custom: true });
   await refreshNetwork();
   res.status(201).location(`/api/stops/${stop.id}`).json({ stop: { id: stop.id, ...data, ...position } });
@@ -83,15 +83,24 @@ router.put('/stops/:id', admin, asyncRoute(async (req, res) => {
   const data = parse(stopSchema, req.body);
   const stop = await Stop.findById(req.params.id);
   if (!stop) throw notFound('That stop does not exist.');
+  // Left empty or untouched, the position on the street map stays exactly where it was.
+  const moved = data.lng !== undefined && (data.lng !== stop.lng || data.lat !== stop.lat);
+  const position = moved || stop.lng == null ? await placeOnRoad(data) : { lng: stop.lng, lat: stop.lat };
   // A renamed stop drops its short map name, so the new name shows.
   if (stop.name !== data.name) {
     stop.mapName = undefined;
     stop.extraLabel = undefined;
   }
-  stop.set({ ...data, custom: true });
+  stop.set({ ...data, ...position, custom: true });
   await stop.save();
+  if (moved) {
+    for (const route of await Route.find({ 'stops.stop': stop._id })) {
+      route.set({ geoPath: await streetPath(route.stops.map((s) => s.stop), route.loop), custom: true });
+      await route.save();
+    }
+  }
   await refreshNetwork();
-  res.json({ stop: { id: stop.id, ...data } });
+  res.json({ stop: { id: stop.id, ...data, ...position } });
 }));
 
 // A stop in use cannot be deleted: riders' trips and current alerts depend on it.
@@ -123,12 +132,15 @@ async function checkRoute(data) {
   if (Object.keys(fields).length) throw invalid(fields);
 }
 
-// New or re-ordered stops are joined by straight lines on both maps.
-async function straightPaths(ids) {
-  const placed = await Stop.countDocuments({ _id: { $in: ids }, lng: { $ne: null }, lat: { $ne: null } });
-  const path = ids.map((stop) => ({ stop }));
-  return { path, geoPath: placed === ids.length ? path : [] };
+// On the street map a route follows the campus roads between its stops.
+async function streetPath(ids, loop) {
+  const stops = await Stop.find({ _id: { $in: ids }, lng: { $ne: null }, lat: { $ne: null } }).lean();
+  if (stops.length !== ids.length) return [];
+  return roadPath(ids, new Map(stops.map((s) => [s._id, [s.lng, s.lat]])), loop);
 }
+
+// On the diagram, new or re-ordered stops are joined by straight lines.
+const routePaths = async (ids, loop) => ({ path: ids.map((stop) => ({ stop })), geoPath: await streetPath(ids, loop) });
 
 // Two letters no other route's shuttles use, e.g. "Gate Link" -> GL.
 async function fleetCode(routeName) {
@@ -169,7 +181,7 @@ router.post('/routes', admin, asyncRoute(async (req, res) => {
     _id: await newId(Route, data.name),
     sortOrder: (last?.sortOrder ?? -1) + 1,
     custom: true,
-    ...(await straightPaths(data.stops.map((s) => s.stop))),
+    ...(await routePaths(data.stops.map((s) => s.stop), data.loop)),
   });
   await topUpFleet(route);
   await applyRouteChange(route._id);
@@ -186,7 +198,7 @@ router.put('/routes/:id', admin, asyncRoute(async (req, res) => {
   const seatsChanged = route.seats !== data.seats;
   route.set({ ...data, lapMinutes: data.loop ? data.lapMinutes : undefined, custom: true });
   // An unchanged stop order keeps the drawn path that follows the real roads.
-  if (stopsChanged) route.set(await straightPaths(order));
+  if (stopsChanged) route.set(await routePaths(order, data.loop));
   await route.save();
   if (seatsChanged) await Vehicle.updateMany({ route: route._id }, { benches: benchesFor(route.seats) });
   await topUpFleet(route);

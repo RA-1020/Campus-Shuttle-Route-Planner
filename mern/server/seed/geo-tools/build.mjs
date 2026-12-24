@@ -292,6 +292,18 @@ for (const s of network.stops) {
 for (const r of network.routes) { const ids = r.stops.map(([id]) => id); for (let i = 1; i < ids.length; i++) { const d = metres(snapped[ids[i - 1]].at, snapped[ids[i]].at); if (d < 40) console.log(`WARN ${r.id}: ${ids[i - 1]} and ${ids[i]} only ${Math.round(d)} m apart`); } }
 console.log('Distance moved onto a road (m):', Object.entries(snapped).map(([id, s]) => `${id} ${s.moved}`).join(', '));
 
+// The finished road map, written to seed/roads.json for the admin editor: src/lib/roads.js uses it
+// to put new stops on a road and to draw new routes along the roads. Stops are already points on it.
+{
+  const index = new Map(); const points = []; const edges = [];
+  const at = (k) => { if (!index.has(k)) { index.set(k, points.length); points.push(nodes.get(k)); } return index.get(k); };
+  const reach = new Set(); const todo = [snapped[network.stops[0].id].k];
+  while (todo.length) { const u = todo.pop(); if (reach.has(u)) continue; reach.add(u); todo.push(...adj.get(u).keys()); }
+  for (const a of reach) for (const [b] of adj.get(a)) if (a < b) edges.push([at(a), at(b), cls.get(ek(a, b)) || 'service']);
+  fs.writeFileSync(new URL('../roads.json', import.meta.url), JSON.stringify({ costs: COST, points, edges }) + '\n');
+  console.log('roads.json:', points.length, 'points,', edges.length, 'edges');
+}
+
 // 3. Shortest road path between consecutive stops.
 function shortest(from, to) {
   const dist = new Map([[from, 0]]); const prev = new Map(); const done = new Set();

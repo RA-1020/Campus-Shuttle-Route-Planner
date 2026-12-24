@@ -41,11 +41,11 @@ office). Only an admin can change someone's role.
 |---|---|---|---|
 | GET | `/network` | anyone | Stops, routes, service days and planner settings (same shape as Assignment 2). Each stop also has `lng` and `lat`, and each route a `geoPath`: its stop ids in order with `[lng, lat]` road points between them, for the street map |
 | PATCH | `/routes/:id` | admin | `{ shuttles?, peakShuttles?, seats? }`. Rush-hour count may not be below normal |
-| POST | `/stops` | admin | `{ name, kind, x, y, lng?, lat? }`. 201. A missing map position is estimated from `x, y`. 409 if the name is taken |
-| PUT | `/stops/:id` | admin | Same body |
+| POST | `/stops` | admin | `{ name, kind, x, y, lng?, lat? }`. 201. The stop is put on the nearest campus road; a missing map position is estimated from `x, y` first. 422 if the position is over 250 m from a campus road, 409 if the name is taken |
+| PUT | `/stops/:id` | admin | Same body. A new map position redraws the routes that use the stop |
 | DELETE | `/stops/:id` | admin | 204, or 409 while a route, saved trip or current alert uses the stop |
 | POST | `/routes` | admin | `{ name, color, loop, lapMinutes?, shuttles, peakShuttles, seats, stops: [{ stop, minutes }] }`. 201, and its shuttles are created |
-| PUT | `/routes/:id` | admin | Same body. A new stop order is drawn as straight lines between stops |
+| PUT | `/routes/:id` | admin | Same body. A new stop order is drawn along the campus roads on the street map, and as straight lines on the diagram |
 | DELETE | `/routes/:id` | admin | 204. Removes its shuttles. 409 for the last route or while a driver is on it |
 
 ## Saved trips (owner only)

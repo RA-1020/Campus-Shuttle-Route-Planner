@@ -1,13 +1,13 @@
 # Campus geodata tools
 
-These scripts made `../geo.json`, which puts the stops and routes on real streets for the map view. The app never runs them. Use them only to rebuild the file after OpenStreetMap changes or a stop moves.
+These scripts made `../geo.json`, which puts the stops and routes on real streets for the map view, and `../roads.json`, the road network the admin editor uses to place new stops and draw new routes. The app never runs them. Use them only to rebuild the file after OpenStreetMap changes or a stop moves.
 
 ```sh
 cd server/seed/geo-tools
 ./download.sh                                   # OpenFreeMap tiles for H-12 into .cache/
 npm i --no-save @mapbox/vector-tile pbf         # decoder, kept out of the app's dependencies
 node extract.mjs                                # roads, places and buildings from the tiles
-node build.mjs                                  # writes ../geo.json and prints every leg's length and speed
+node build.mjs                                  # writes ../geo.json and ../roads.json, and prints every leg's length and speed
 node build.mjs --retime                         # also sets the timetable minutes in ../network.json from those lengths
 ```
 

@@ -1,4 +1,4 @@
-// Golf-cart shuttles: a front bench beside the driver and long benches behind,
+// Open-sided shuttles: a front bench beside the driver and long benches behind,
 // each split into seat-width sensor zones.
 export function benchesFor(seats) {
   const benches = [{ label: 'Front', zones: Math.min(2, seats) }];

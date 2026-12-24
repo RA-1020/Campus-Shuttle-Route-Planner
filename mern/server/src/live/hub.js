@@ -39,9 +39,9 @@ export async function loadFleet() {
 // After a route changes, drop readings and simulated runs made for the old version.
 export function resetRoute(routeId) {
   for (const [id, state] of live) if (state.route === routeId) live.delete(id);
-  sims.clear();
-  lastOffset.clear();
-  history.clear();
+  // Run ids are "route.direction.departure"; the simulator puts the date in front ("2026-12-21:ring.0.480").
+  const ofRoute = (key) => key.slice(key.indexOf(':') + 1).startsWith(`${routeId}.`);
+  for (const kept of [sims, lastOffset, history]) for (const key of kept.keys()) if (ofRoute(key)) kept.delete(key);
 }
 
 export const fleetVehicle = (id) => fleet.vehicles.get(id);

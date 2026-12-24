@@ -1,10 +1,13 @@
 // Stop and route administration.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { browser, startDb, stopDb } from './helpers.js';
 import { syncGeo } from '../seed/seed.js';
 import { loadFleet, simulatorTick, snapshot } from '../src/live/hub.js';
 import { refreshNetwork } from '../src/live/network.js';
+import { estimatePosition, nearestRoad, roadPath } from '../src/lib/roads.js';
+import { metres } from '../seed/geo-check.js';
 
 describe('Admin: stops and routes', () => {
   let admin;
@@ -38,7 +41,13 @@ describe('Admin: stops and routes', () => {
     stopId = res.body.stop.id;
     assert.equal(stopId, 'gate-3');
     const saved = (await network()).stops.find((s) => s.id === stopId);
-    assert.ok(Number.isFinite(saved.lng) && Number.isFinite(saved.lat));
+    assert.ok(nearestRoad([saved.lng, saved.lat]).away < 2, 'the stop is on a road');
+  });
+
+  it('refuses a map position far from the campus roads (422)', async () => {
+    const res = await admin.send('post', '/api/stops', { ...stop, name: 'Far away', lng: 73.1, lat: 33.7 });
+    assert.equal(res.status, 422);
+    assert.ok(res.body.fields.lng);
   });
 
   it('refuses a bad stop (422) and a repeated name (409)', async () => {
@@ -54,7 +63,20 @@ describe('Admin: stops and routes', () => {
     routeId = res.body.route.id;
     const fleet = (await admin.get('/api/admin/vehicles')).body.vehicles.filter((v) => v.route === routeId);
     assert.equal(fleet.length, 3);
-    assert.ok((await network()).routes.some((r) => r.id === routeId));
+    const saved = (await network()).routes.find((r) => r.id === routeId);
+    const roadPoints = saved.geoPath.filter((p) => Array.isArray(p));
+    assert.ok(roadPoints.length > 2, 'the street map path follows roads, not a straight line');
+    for (const p of roadPoints) assert.ok(nearestRoad(p, { anyRoad: true }).away < 2);
+  });
+
+  it('redraws a route when one of its stops moves on the street map', async () => {
+    const before = (await network()).routes.find((r) => r.id === routeId).geoPath;
+    const res = await admin.send('put', `/api/stops/${stopId}`, { ...stop, lng: 72.9956, lat: 33.6412 });
+    assert.equal(res.status, 200);
+    assert.ok(nearestRoad([res.body.stop.lng, res.body.stop.lat]).away < 2);
+    const after = (await network()).routes.find((r) => r.id === routeId).geoPath;
+    assert.notDeepEqual(after, before);
+    assert.equal(after[0], stopId);
   });
 
   it('refuses stops that are repeated, unknown or out of time order (422)', async () => {
@@ -126,5 +148,32 @@ describe('Admin: stops and routes', () => {
   it('will not delete a route a driver is on (409), and 404s an unknown one', async () => {
     assert.equal((await admin.send('delete', '/api/routes/scholars')).status, 409);
     assert.equal((await admin.send('delete', '/api/routes/nothing')).status, 404);
+  });
+});
+
+describe('Campus roads', () => {
+  const read = (file) => JSON.parse(fs.readFileSync(new URL(`../seed/${file}`, import.meta.url), 'utf8'));
+  const network = read('network.json');
+  const geo = read('geo.json');
+  const position = new Map(Object.entries(geo.stops));
+
+  it('draws every seeded route the same length as its checked path', () => {
+    const length = (path, loop) => {
+      const points = path.map((p) => (typeof p === 'string' ? position.get(p) : p.stop ? position.get(p.stop) : p.lng ? [p.lng, p.lat] : p));
+      if (loop) points.push(points[0]);
+      return points.slice(1).reduce((sum, p, i) => sum + metres(points[i], p), 0);
+    };
+    for (const r of network.routes) {
+      const drawn = length(roadPath(r.stops.map(([id]) => id), position, r.loop), r.loop);
+      const checked = length(geo.routes[r.id], r.loop);
+      assert.ok(Math.abs(drawn - checked) < 25, `${r.id}: ${Math.round(drawn)} m against ${Math.round(checked)} m`);
+    }
+  });
+
+  it('estimates a stop it has not seen to within 200 m, and usually under 100 m', () => {
+    const stops = network.stops.map((s) => ({ ...s, lng: geo.stops[s.id][0], lat: geo.stops[s.id][1] }));
+    const errors = stops.map((s) => metres(estimatePosition(s.x, s.y, stops.filter((o) => o !== s)), [s.lng, s.lat])).sort((a, b) => a - b);
+    assert.ok(errors.at(-1) < 200, `worst ${Math.round(errors.at(-1))} m`);
+    assert.ok(errors[Math.floor(errors.length / 2)] < 100);
   });
 });
