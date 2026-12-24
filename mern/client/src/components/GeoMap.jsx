@@ -1,13 +1,14 @@
 // The street map (MapLibre GL + OpenFreeMap). Loaded only when someone switches
 // to it, so the rest of the site never pays for it.
 //   Live: shuttles glide along the real roads between 5-second sensor updates;
-//         tap one to follow it with a tilted 3D camera.
+//         tap one to follow it with a tilted 3D camera. Moving the map by hand
+//         pauses the camera; it never fights the rider's fingers.
 //   Plan: the chosen journey is drawn on the real roads.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildDirections, getRoutes, getStops } from '../lib/planner.js';
-import { bounds, distanceAt, legLine, pointAlong, routeLine, runLine } from '../lib/geo.js';
+import { bounds, distanceAt, legLine, metres, pointAlong, routeLine, runLine } from '../lib/geo.js';
 
 const STYLES = {
   light: 'https://tiles.openfreemap.org/styles/positron',
@@ -15,6 +16,11 @@ const STYLES = {
 };
 const LOAD_TIMEOUT = 12000;
 const UPDATE_MS = 5000;
+const FOLLOW = { zoom: 17.3, pitch: 55 };
+const NONE = [];
+const NO_MARKS = {};
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+const lessMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const currentTheme = () => {
   const forced = document.documentElement.getAttribute('data-theme');
@@ -112,7 +118,8 @@ function markerElement(onClick) {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = 'geo-vehicle';
-  el.innerHTML = '<span class="geo-vehicle-arrow"></span><span class="geo-vehicle-seats"></span>';
+  // The map positions the button itself, so anything that scales sits inside it.
+  el.innerHTML = '<span class="geo-vehicle-dot"><span class="geo-vehicle-arrow"></span><span class="geo-vehicle-seats"></span></span>';
   el.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
   return el;
 }
@@ -124,8 +131,9 @@ const angleTo = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;
 const edgePad = (el) => ((el?.clientWidth || 0) < 480 ? 10 : 40);
 
 export default function GeoMap({
-  vehicles = [], journey = null, focusRoutes = [], closedRoutes = [], closedStops = [], marked = {},
-  onStopClick, selectedVehicle, onVehicleClick, onReady, onError, follow = false, onFollowEnd, label = 'Street map', active = true,
+  vehicles = NONE, journey = null, focusRoutes = NONE, closedRoutes = NONE, closedStops = NONE, marked = NO_MARKS,
+  onStopClick, selectedVehicle, onVehicleClick, onReady, onError, label = 'Street map', active = true,
+  follow = false, paused = false, onFollowPause, fullScreen = false, bottomInset = 0,
 }) {
   const box = useRef(null);
   const mapRef = useRef(null);
@@ -133,8 +141,9 @@ export default function GeoMap({
   const latest = useRef({});
   const [themeVersion, setThemeVersion] = useState(0);
   const [ready, setReady] = useState(false);
-  const cameraBusyUntil = useRef(0);
-  latest.current = { onReady, onError, vehicles, journey, focusRoutes, closedRoutes, closedStops, marked, onStopClick, onVehicleClick, selectedVehicle, follow, onFollowEnd };
+  const handsOnUntil = useRef(0);   // the rider is touching the map until this time
+  const engaged = useRef(null);     // the shuttle the camera has moved in on
+  latest.current = { onReady, onError, vehicles, journey, focusRoutes, closedRoutes, closedStops, marked, onStopClick, onVehicleClick, selectedVehicle, follow, paused, onFollowPause, bottomInset };
 
   const refreshData = useCallback(() => {
     const map = mapRef.current;
@@ -166,7 +175,11 @@ export default function GeoMap({
         fitBoundsOptions: { padding: edgePad(box.current) },
         maxPitch: 70,
         attributionControl: { compact: true },
-        cooperativeGestures: false,
+        // In the page, one finger scrolls the page and two move the map.
+        cooperativeGestures: isTouch(),
+        locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Use two fingers to move the map' },
+        // Phones report 3x screens; 2x looks the same here and draws less than half the pixels.
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         fadeDuration: 150,
       });
     } catch (err) {
@@ -191,14 +204,44 @@ export default function GeoMap({
       const status = e?.error?.status;
       if (!map.loaded() && (status >= 400 || e?.error?.message?.includes('Failed to fetch'))) fail('The street map could not be loaded.');
     });
-    map.on('click', 'cs-stops', (e) => {
-      const id = e.features?.[0]?.properties?.id;
-      if (id && latest.current.onStopClick) latest.current.onStopClick(id);
+    // Stops are small dots, so a tap counts when it lands near one.
+    map.on('click', (e) => {
+      if (!latest.current.onStopClick || !map.getLayer('cs-stops')) return;
+      const reach = isTouch() ? 20 : 6;
+      const { x, y } = e.point;
+      const hits = map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: ['cs-stops'] });
+      const away = (f) => { const at = map.project(f.geometry.coordinates); return Math.hypot(at.x - x, at.y - y); };
+      const nearest = hits.sort((p, q) => away(p) - away(q))[0];
+      if (nearest) latest.current.onStopClick(nearest.properties.id);
     });
     map.on('mouseenter', 'cs-stops', () => { if (latest.current.onStopClick) map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'cs-stops', () => { map.getCanvas().style.cursor = ''; });
-    // Dragging the map ends follow mode.
-    map.on('dragstart', (e) => { if (e.originalEvent && latest.current.follow) latest.current.onFollowEnd?.(); });
+
+    // While a finger or mouse button is down the follow camera waits: moving the camera
+    // cancels the gesture in progress. The short tail leaves room for a double tap.
+    const el = box.current;
+    const handsOn = () => { handsOnUntil.current = Infinity; };
+    const handsOff = (e) => {
+      if (handsOnUntil.current !== Infinity || e.touches?.length) return;
+      handsOnUntil.current = performance.now() + 350;
+      // Inside the page two fingers both zoom and move, so go by where the shuttle ended up.
+      const { follow: on, paused: already, onFollowPause: pause, selectedVehicle: id } = latest.current;
+      const at = markers.current.get(id)?.anim.at;
+      if (!on || already || !at || !map.cooperativeGestures.isEnabled()) return;
+      const p = map.project(at);
+      const { clientWidth: w, clientHeight: h } = el;
+      if (Math.hypot(p.x - w / 2, p.y - h / 2) > Math.min(w, h) / 4) pause?.();
+    };
+    const onWheel = () => { handsOnUntil.current = performance.now() + 350; };
+    el.addEventListener('touchstart', handsOn, { passive: true });
+    el.addEventListener('mousedown', handsOn);
+    el.addEventListener('wheel', onWheel, { passive: true });
+    ['touchend', 'touchcancel', 'mouseup'].forEach((name) => window.addEventListener(name, handsOff));
+    // Dragging away pauses following; pinching to zoom does not.
+    map.on('dragstart', (e) => {
+      const { follow: on, paused: already, onFollowPause: pause } = latest.current;
+      if (on && !already && e.originalEvent && !(e.originalEvent.touches?.length > 1)) pause?.();
+    });
 
     // Theme changes: swap the base style, keep our layers.
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -222,6 +265,7 @@ export default function GeoMap({
       observer.disconnect();
       media.removeEventListener('change', onTheme);
       resize.disconnect();
+      ['touchend', 'touchcancel', 'mouseup'].forEach((name) => window.removeEventListener(name, handsOff));
       markers.current.forEach(({ marker }) => marker.remove());
       markers.current.clear();
       map.remove();
@@ -238,6 +282,13 @@ export default function GeoMap({
     const pts = journey.legs.flatMap(legLine);
     if (pts.length) map.fitBounds(bounds(pts), { padding: 60, duration: 700, maxZoom: 17 });
   }, [journey, ready]);
+
+  // Full screen has no page to scroll, so one finger can move the map there.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isTouch()) return;
+    if (fullScreen) map.cooperativeGestures.disable(); else map.cooperativeGestures.enable();
+  }, [fullScreen, ready]);
 
   // New sensor readings: give each marker a new target to glide to.
   useEffect(() => {
@@ -258,31 +309,42 @@ export default function GeoMap({
       let entry = markers.current.get(v.id);
       if (!entry) {
         const el = markerElement(() => latest.current.onVehicleClick?.(v.id));
-        const marker = new maplibregl.Marker({ element: el, rotationAlignment: 'viewport', pitchAlignment: 'viewport' })
-          .setLngLat(pointAlong(line, target).point).addTo(map);
-        entry = { marker, el, anim: { line, from: target, to: target, t0: now, runKey, shown: target, bearing: 0 } };
+        const at = pointAlong(line, target);
+        // Without subpixel positions every marker is rounded to whole pixels and shivers as the map moves.
+        const marker = new maplibregl.Marker({ element: el, rotationAlignment: 'viewport', pitchAlignment: 'viewport', subpixelPositioning: true })
+          .setLngLat(at.point).addTo(map);
+        entry = { marker, el, anim: { line, from: target, to: target, t0: now, every: UPDATE_MS, runKey, shown: target, at: at.point, slip: null, bearing: at.bearing } };
         markers.current.set(v.id, entry);
       }
       const a = entry.anim;
-      const sameRun = a.runKey === runKey && a.line === line;
-      // Glide forward on the same run; jump if the shuttle started a new run.
-      if (sameRun && target >= a.shown - 5) {
-        a.from = a.shown;
+      const sameRun = a.runKey === runKey && a.line === line && target >= a.shown - 5;
+      if (!sameRun || target !== a.to) {
+        // Match the glide to how often readings really arrive, plus a little, so a slow
+        // connection does not make the shuttle stop and start.
+        const gap = now - a.t0;
+        if (gap > 2000 && gap < 12000) a.every = a.every * 0.6 + gap * 0.4;
+        if (sameRun) {
+          a.from = a.shown;
+          a.slip = null;
+        } else {
+          // A new run starts on another line: slide across a short gap, jump a long one.
+          const start = pointAlong(line, target).point;
+          a.slip = metres(a.at, start) < 250 ? [a.at[0] - start[0], a.at[1] - start[1]] : null;
+          a.line = line;
+          a.from = target;
+          a.shown = target;
+          a.runKey = runKey;
+        }
         a.to = target;
-      } else {
-        a.line = line;
-        a.from = target;
-        a.to = target;
-        a.runKey = runKey;
+        a.t0 = now;
       }
-      a.t0 = now;
       const free = v.seats - v.occupied;
       const seatsEl = entry.el.querySelector('.geo-vehicle-seats');
       if (seatsEl.textContent !== String(free)) seatsEl.textContent = String(free);
       entry.el.style.setProperty('--route', dir.route.color);
       entry.el.classList.toggle('is-stale', Boolean(v.stale));
       entry.el.classList.toggle('is-full', free === 0);
-      entry.el.classList.toggle('is-selected', latest.current.selectedVehicle === v.id);
+      entry.el.classList.toggle('is-selected', selectedVehicle === v.id);
       entry.el.setAttribute('aria-label', `${v.id}: ${free} of ${v.seats} seats free${v.delay >= 3 ? `, ${v.delay} minutes late` : ''}`);
     }
     for (const [id, entry] of markers.current) {
@@ -293,28 +355,76 @@ export default function GeoMap({
     }
   }, [vehicles, ready, selectedVehicle]);
 
-  // One animation loop for every marker (and the follow camera); paused when the tab is hidden.
+  // One animation loop for every marker and the follow camera; it stops when the map is
+  // behind the diagram or the tab is hidden.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !active) return undefined;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = lessMotion();
     let frame;
-    let camBearing = map.getBearing();
+    let last = performance.now();
+
+    const moveMarkers = (now, dt) => {
+      const mapBearing = map.getBearing();
+      for (const { marker, el, anim: a } of markers.current.values()) {
+        const t = reduce ? 1 : Math.min(1, (now - a.t0) / (a.every * 1.1));
+        a.shown = a.from + (a.to - a.from) * t;
+        const { point, bearing: heading } = pointAlong(a.line, a.shown);
+        const at = a.slip ? [point[0] + a.slip[0] * (1 - t), point[1] + a.slip[1] * (1 - t)] : point;
+        if (at[0] !== a.at[0] || at[1] !== a.at[1]) marker.setLngLat(at);
+        a.at = at;
+        // Turn the arrow smoothly at corners, at the same speed on any screen.
+        a.bearing = (a.bearing + angleTo(a.bearing, heading) * (1 - Math.exp(-dt / 120)) + 360) % 360;
+        const angle = Math.round(a.bearing - mapBearing);
+        if (a.angle !== angle) { a.angle = angle; el.style.setProperty('--heading', `${angle}deg`); }
+      }
+    };
+
+    const moveCamera = (now, dt) => {
+      const l = latest.current;
+      const target = l.follow ? markers.current.get(l.selectedVehicle)?.anim : null;
+      if (!l.follow) {
+        if (engaged.current) {
+          engaged.current = null;
+          map.stop();
+          map.resize(); // full screen may have just closed
+          map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+          map.fitBounds(bounds(getRoutes().flatMap(routeLine)), { padding: edgePad(box.current), duration: 900, pitch: 0, bearing: 0 });
+        }
+        return;
+      }
+      if (l.paused) { engaged.current = 'paused'; return; }
+      if (!target || now < handsOnUntil.current) return;
+      const padding = { top: 0, left: 0, right: 0, bottom: l.bottomInset };
+      const centre = map.getCenter();
+      const far = !map.isMoving() && metres([centre.lng, centre.lat], target.at) > 400;
+      if (engaged.current !== l.selectedVehicle || far) {
+        engaged.current = l.selectedVehicle;
+        map.easeTo({ center: target.at, zoom: Math.max(map.getZoom(), FOLLOW.zoom), pitch: reduce ? 0 : FOLLOW.pitch, padding, duration: 1100, easing: easeInOut });
+        return;
+      }
+      if (map.isMoving()) return; // still easing in, or a flick is settling
+      // Close in on the shuttle a little each frame, so nothing ever snaps.
+      const k = reduce ? 1 : 1 - Math.exp(-dt / 260);
+      const turn = reduce ? 0 : angleTo(map.getBearing(), target.bearing) * (1 - Math.exp(-dt / 1400));
+      const drop = map.getPadding().bottom;
+      map.jumpTo({
+        center: [centre.lng + (target.at[0] - centre.lng) * k, centre.lat + (target.at[1] - centre.lat) * k],
+        bearing: map.getBearing() + turn,
+        padding: { ...padding, bottom: drop + (l.bottomInset - drop) * k },
+      });
+    };
+
+    let odd = false;
     const tick = () => {
       const now = performance.now();
-      const { follow: following, selectedVehicle: chosen } = latest.current;
-      for (const [id, { marker, el, anim }] of markers.current) {
-        const t = reduce ? 1 : Math.min(1, (now - anim.t0) / UPDATE_MS);
-        anim.shown = anim.from + (anim.to - anim.from) * t;
-        const { point, bearing: heading } = pointAlong(anim.line, anim.shown);
-        // Smooth the heading so arrows turn rather than snap at corners.
-        anim.bearing = (anim.bearing + angleTo(anim.bearing, heading) * 0.15 + 360) % 360;
-        marker.setLngLat(point);
-        el.style.setProperty('--heading', `${anim.bearing - map.getBearing()}deg`);
-        if (following && chosen === id && now > cameraBusyUntil.current) {
-          camBearing = (camBearing + angleTo(camBearing, anim.bearing) * 0.04 + 360) % 360;
-          map.jumpTo({ center: point, bearing: camBearing });
-        }
+      odd = !odd;
+      // Zoomed out, a shuttle moves a few pixels a second: every other frame is plenty.
+      if (latest.current.follow || engaged.current || odd) {
+        const dt = Math.min(100, now - last);
+        last = now;
+        moveMarkers(now, dt);
+        moveCamera(now, dt);
       }
       frame = requestAnimationFrame(tick);
     };
@@ -325,19 +435,6 @@ export default function GeoMap({
     start();
     return () => { stop(); document.removeEventListener('visibilitychange', onVisible); };
   }, [ready, active]);
-
-  // Follow mode: tilt in on the chosen shuttle; leaving it eases back to the whole campus.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    if (follow && selectedVehicle && markers.current.has(selectedVehicle)) {
-      const at = markers.current.get(selectedVehicle).marker.getLngLat();
-      cameraBusyUntil.current = performance.now() + 1250;
-      map.easeTo({ center: at, zoom: 17.3, pitch: 58, duration: 1200, easing: easeInOut });
-    } else if (!follow && map.getPitch() > 1) {
-      map.fitBounds(bounds(getRoutes().flatMap(routeLine)), { padding: edgePad(box.current), duration: 900, pitch: 0, bearing: 0 });
-    }
-  }, [follow, selectedVehicle, ready]);
 
   return <div ref={box} className="geo-map" role="region" aria-label={label} />;
 }

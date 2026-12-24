@@ -85,11 +85,16 @@ export function pointAlong(line, distance) {
 }
 
 // The road a whole run follows (one direction, end to end), with the distance
-// at which each stop is reached. Cached per direction object.
+// at which each stop is reached. buildDirections() makes new objects every time, so
+// the cache hangs on the route itself: the same run must always return the same line,
+// or shuttles would jump to each new reading instead of gliding to it.
 const runCache = new WeakMap();
 export function runLine(direction, stopCount) {
-  const key = runCache.get(direction);
-  if (key && key.stopCount === stopCount) return key.line;
+  const { route } = direction;
+  if (!runCache.has(route)) runCache.set(route, new Map());
+  const lines = runCache.get(route);
+  const key = `${direction.short}|${stopCount}`;
+  if (lines.has(key)) return lines.get(key);
   const ids = direction.stops.slice(0, stopCount);
   let points = [];
   const stopAt = [0];
@@ -99,7 +104,7 @@ export function runLine(direction, stopCount) {
     stopAt.push(measured(points).length);
   }
   const line = { ...measured(points.length ? points : [entryPoint(ids[0])]), stopAt };
-  runCache.set(direction, { stopCount, line });
+  lines.set(key, line);
   return line;
 }
 

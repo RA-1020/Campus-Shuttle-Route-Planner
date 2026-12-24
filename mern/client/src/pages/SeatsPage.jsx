@@ -16,7 +16,7 @@ function Disclosure({ title, teaser, always, defaultOpen = false, children }) {
 }
 import { LoadError, RouteBadge, Segmented, Skeleton, StatusPanel, Swatch } from '../components/ui.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
-import { useApi, useDocumentTitle } from '../hooks.js';
+import { PHONE, useApi, useDocumentTitle, useMedia } from '../hooks.js';
 import { getRoutes } from '../lib/planner.js';
 
 const HOURS = Array.from({ length: 11 }, (_, i) => i + 7); // 7 am to 5 pm
@@ -66,6 +66,7 @@ function Heatmap({ hours, routes }) {
 export default function SeatsPage() {
   useDocumentTitle('Seats');
   const net = useNetwork();
+  const phone = useMedia(PHONE);
   const [days, setDays] = useState('7');
   const summary = useApi(`/seats/summary?days=${days}`);
   const model = useApi('/live/model', { interval: 60000 });
@@ -93,7 +94,7 @@ export default function SeatsPage() {
 
         <div className="trips-layout seats-layout">
           <div className="trips-side seats-side">
-            <Disclosure title="How it works" teaser="Bench sensors, live readings, a model that learns" defaultOpen>
+            <Disclosure title="How it works" teaser="Bench sensors, live readings, a model that learns" defaultOpen={!phone}>
               <ol className="explain-steps">
                 <li><strong>Bench sensors.</strong> Each bench has a pressure strip split into seat-width zones, with a cushion added on plastic benches. A zone counts as taken after a few seconds of steady weight, so bumps do not count.</li>
                 <li><strong>Live readings.</strong> A small box on each shuttle sends the zones and its position every few seconds. Load cells catch bags left on a seat.</li>

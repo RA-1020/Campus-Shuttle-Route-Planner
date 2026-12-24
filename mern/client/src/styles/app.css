@@ -1571,6 +1571,10 @@ main:focus-visible {
   align-items: start;
 }
 
+.live-map-slot {
+  min-width: 0;
+}
+
 .live-map {
   padding: 16px;
   grid-area: auto;
@@ -1674,6 +1678,10 @@ main:focus-visible {
   }
 
   .live-map {
+    position: static;
+  }
+
+  .live-map-slot {
     position: sticky;
     top: calc(var(--header-height) + 24px);
   }
@@ -2431,17 +2439,24 @@ body,
 
 .flip {
   position: relative;
+  border-radius: 14px;
+}
+
+/* 3D only while the page turns: it costs a layer on every frame otherwise. */
+.flip.is-turning {
   perspective: 2200px;
   perspective-origin: 50% -20%;
-  border-radius: 14px;
+}
+
+.is-turning .flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .flip-face {
   background: var(--face-bg, var(--bg));
   border-radius: 14px;
   transform-origin: 50% 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
 .plan .flip-face {
@@ -2563,12 +2578,23 @@ body,
 
 .geo-vehicle {
   --route: var(--accent);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.geo-vehicle-dot {
   position: relative;
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
-  padding: 0;
   border: 3px solid var(--bg);
   border-radius: 50%;
   background: var(--route);
@@ -2576,17 +2602,19 @@ body,
   font: 700 14px/1 var(--font, system-ui);
   font-variant-numeric: tabular-nums;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-  cursor: pointer;
   transition: transform 0.2s ease, opacity 0.3s ease;
 }
 
-.geo-vehicle:hover,
 .geo-vehicle.is-selected {
-  transform: scale(1.18);
   z-index: 5;
 }
 
-.geo-vehicle.is-selected {
+.geo-vehicle:hover .geo-vehicle-dot,
+.geo-vehicle.is-selected .geo-vehicle-dot {
+  transform: scale(1.18);
+}
+
+.geo-vehicle.is-selected .geo-vehicle-dot {
   border-color: var(--ink);
 }
 
@@ -2594,7 +2622,7 @@ body,
   opacity: 0.75;
 }
 
-.geo-vehicle.is-stale {
+.geo-vehicle.is-stale .geo-vehicle-dot {
   opacity: 0.4;
 }
 
@@ -2639,13 +2667,23 @@ body,
 }
 
 .follow-pill button {
-  width: 26px;
-  height: 26px;
   border: 0;
-  border-radius: 50%;
-  background: var(--surface);
   color: var(--ink);
   cursor: pointer;
+}
+
+.follow-pill .follow-stop {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.follow-pill .follow-again {
+  padding: 0;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 /* MapLibre's stylesheet loads later and sets position: relative on the map box;
@@ -2668,11 +2706,11 @@ body,
 }
 
 @media (max-width: 600px) {
-  .geo-vehicle {
-    width: 26px;
-    height: 26px;
+  .geo-vehicle-dot {
+    width: 28px;
+    height: 28px;
     border-width: 2px;
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 
@@ -2734,4 +2772,516 @@ body,
 /* Hidden column labels inside a scrolling table must not widen the page. */
 .table-scroll {
   position: relative;
+}
+
+/* ---------- Ride view: a phone following one shuttle ---------- */
+
+.is-riding {
+  overflow: hidden;
+}
+
+.is-riding .site-header,
+.is-riding .alert-banner,
+.is-riding .tab-bar {
+  visibility: hidden;
+}
+
+.live-map.is-riding {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  padding: 0;
+  border-radius: 0;
+}
+
+.live-map.is-riding .map-toolbar {
+  display: none;
+}
+
+.live-map.is-riding .flip,
+.live-map.is-riding .geo-map {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
+.live-map.is-riding .flip-diagram {
+  display: none;
+}
+
+.live-map.is-riding .flip-map {
+  border-radius: 0;
+}
+
+.live-map.is-riding .maplibregl-ctrl-top-right {
+  top: env(safe-area-inset-top, 0px);
+}
+
+.live-map.is-riding .maplibregl-ctrl-bottom-left,
+.live-map.is-riding .maplibregl-ctrl-bottom-right {
+  bottom: var(--sheet, 0px);
+}
+
+.ride-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 0 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0;
+  background: var(--bg);
+  box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.16);
+  outline: none;
+  animation: sheet-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.22s ease;
+}
+
+.ride-sheet.is-dragging {
+  transition: none;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+
+.ride-head {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.ride-grip {
+  justify-self: center;
+  width: 36px;
+  height: 5px;
+  margin: 8px 0 0;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.ride-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ride-title .vehicle-id {
+  font-size: 1.375rem;
+}
+
+.ride-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.ride-seats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ride-seats .vehicle-free strong {
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+}
+
+.ride-next {
+  color: var(--ink-2);
+}
+
+.ride-next strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ride-more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.ride-stops {
+  max-height: 34dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ride-stops a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding-left: 24px;
+  color: var(--ink);
+}
+
+.ride-stops a::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--route);
+}
+
+.ride-stops a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  transform: translateY(-50%);
+  border: 3px solid var(--route);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.ride-stops li:last-child a::before {
+  bottom: 50%;
+}
+
+.ride-eta {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ride-recentre {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 14px);
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  transform: translateX(-50%);
+}
+
+/* A phone on its side: the sheet sits in the corner and leaves the road visible. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .ride-sheet {
+    right: auto;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    width: 340px;
+  }
+}
+
+/* ---------- Tab bar (phones) ---------- */
+
+.tab-bar {
+  display: none;
+}
+
+@media (max-width: 719px) {
+  :root {
+    --tab-bar: 58px;
+  }
+
+  .menu-button,
+  .site-nav,
+  .site-nav.is-open {
+    display: none;
+  }
+
+  .tab-bar {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--header-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--line);
+  }
+
+  .tab-list {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .tab {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    width: 100%;
+    height: var(--tab-bar);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.2;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tab:hover {
+    text-decoration: none;
+  }
+
+  .tab.active {
+    color: var(--accent-text);
+  }
+
+  .tab svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .tab-dot {
+    position: absolute;
+    top: 9px;
+    left: calc(50% + 9px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--delay);
+  }
+
+  .tab-more {
+    position: absolute;
+    right: 12px;
+    bottom: calc(100% + 10px);
+    min-width: 200px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg);
+    box-shadow: var(--shadow-pop);
+    animation: pop 0.16s ease-out;
+  }
+
+  .tab-more a {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: 10px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .tab-more a.active {
+    background: var(--surface);
+  }
+
+  .site-footer {
+    padding-bottom: calc(24px + var(--tab-bar) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast {
+    bottom: calc(16px + var(--tab-bar) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* ---------- Room for thumbs, less scrolling ---------- */
+
+  .section.page,
+  .plan {
+    padding-top: 28px;
+  }
+
+  .section-head {
+    margin-bottom: 20px;
+  }
+
+  .section-head p,
+  .lede {
+    margin-top: 6px;
+    font-size: 1.0625rem;
+  }
+
+  .live-head {
+    gap: 10px;
+  }
+
+  .chip,
+  .legend-button,
+  .trip-action,
+  .route-details summary {
+    min-height: 44px;
+  }
+
+  .segment,
+  .button.button-small,
+  .stepper button,
+  main table select,
+  .search-field.compact input,
+  .network-form button,
+  .network-stops button,
+  .network-stops select {
+    height: auto;
+    min-height: 40px;
+  }
+
+  .route-alerts a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .stepper button {
+    min-width: 40px;
+  }
+
+  .link-button,
+  .trips-jump {
+    min-height: 44px;
+  }
+
+  .icon-button,
+  .avatar-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .header-end {
+    gap: 4px;
+  }
+
+  /* Looks the same size as before; the tap area around it is larger. */
+  .header-signin {
+    position: relative;
+    height: 34px;
+    margin-left: 4px;
+  }
+
+  .header-signin::after {
+    content: "";
+    position: absolute;
+    inset: -6px -8px;
+  }
+
+  .trip-action-primary {
+    padding-inline: 24px;
+  }
+
+  .pick-button {
+    padding: 14px 12px;
+  }
+
+  .brand,
+  .header-signin {
+    white-space: nowrap;
+  }
+
+  .brand {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .banner-close,
+  .swap-button,
+  .follow-pill .follow-stop {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .alert-banner a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* iPhones zoom the page when a field's text is smaller than 16px. */
+  input,
+  select,
+  textarea,
+  .search-field.compact input {
+    font-size: 1rem !important;
+  }
+
+  /* One row of routes that slides sideways, instead of three stacked rows. */
+  .live-filter {
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--gutter) * -1);
+    margin-bottom: 14px;
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .live-filter::-webkit-scrollbar {
+    display: none;
+  }
+
+  .live-filter .chip {
+    flex: none;
+  }
+
+  .live-map {
+    padding: 12px;
+  }
+
+  /* What people came for goes first. */
+  .saved-trips .trips-main {
+    order: -1;
+  }
+
+  .departures .board-layout,
+  .departures .board-controls {
+    display: contents;
+  }
+
+  .departures .board-layout > .board {
+    margin-block: 14px 0;
+  }
+
+  .departures .board-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .departures .board-explain {
+    order: 1;
+  }
+
+  .pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 720px) {
+  .trips-jump {
+    display: none;
+  }
 }

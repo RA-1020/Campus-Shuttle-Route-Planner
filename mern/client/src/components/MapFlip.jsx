@@ -26,7 +26,9 @@ export function MapViewSwitch({ view, onChange, loading, disabled, reason }) {
   );
 }
 
-export default function useMapFlip({ available }) {
+// `force` brings the map to the front at once, without the page turn and without
+// changing the rider's saved choice. Following a shuttle on a phone uses it.
+export default function useMapFlip({ available, force = false }) {
   const toast = useToast();
   const [view, setView] = useState(() => (available ? readView() : 'diagram'));
   const [wanted, setWanted] = useState(view);       // what the user asked for
@@ -58,6 +60,8 @@ export default function useMapFlip({ available }) {
       setMounted(true);
     }
   }, [available, mounted]);
+
+  useEffect(() => { if (force && available) setMounted(true); }, [force, available]);
 
   const startTurn = useCallback((to) => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,17 +103,18 @@ export default function useMapFlip({ available }) {
   // The two faces stacked: the diagram stays in normal flow (it sets the height),
   // the map fills the same box. Only the face in front can be focused or clicked.
   const render = (diagram, mapProps) => {
-    const mapInFront = (view === 'map' && turn !== 'to-diagram') || turn === 'to-map';
-    const classes = ['flip', turn ? `is-turning ${turn}` : '', view === 'map' ? 'is-map' : 'is-diagram'].join(' ');
+    const forced = force && mounted;
+    const mapInFront = forced || (view === 'map' && turn !== 'to-diagram') || turn === 'to-map';
+    const classes = ['flip', turn && !forced ? `is-turning ${turn}` : '', view === 'map' || forced ? 'is-map' : 'is-diagram'].join(' ');
     return (
       <div className={classes}>
-        <div className="flip-face flip-diagram" inert={view === 'map' && !turn ? '' : undefined}>{diagram}</div>
+        <div className="flip-face flip-diagram" inert={forced || (view === 'map' && !turn) ? '' : undefined}>{diagram}</div>
         {mounted && (
           <div className="flip-face flip-map" inert={!mapInFront ? '' : undefined} aria-hidden={!mapInFront}>
             <Suspense fallback={null}>
               <GeoMap {...mapProps} active={mapInFront} onReady={onReady} onError={onError} />
             </Suspense>
-            {!ready && wanted === 'map' && <div className="flip-loading"><span className="spinner" /></div>}
+            {!ready && (forced || wanted === 'map') && <div className="flip-loading"><span className="spinner" /></div>}
           </div>
         )}
       </div>
@@ -126,5 +131,5 @@ export default function useMapFlip({ available }) {
     />
   );
 
-  return { view, render, switcher, showingMap: view === 'map' && !turn };
+  return { view, render, switcher, canMap: available && !failed, showingMap: (force && mounted) || (view === 'map' && !turn) };
 }

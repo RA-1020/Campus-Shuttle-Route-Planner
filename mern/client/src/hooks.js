@@ -50,3 +50,19 @@ export function useDebounced(value, ms = 250) {
   }, [value, ms]);
   return debounced;
 }
+
+// True while a media query matches, e.g. useMedia('(max-width: 719px)').
+export function useMedia(query) {
+  const [matches, setMatches] = useState(() => Boolean(window.matchMedia?.(query).matches));
+  useEffect(() => {
+    const media = window.matchMedia?.(query);
+    if (!media) return undefined;
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
+export const PHONE = '(max-width: 719px), (max-height: 500px) and (pointer: coarse)';

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { alertScope } from '../lib/journey.js';
+import TabBar from './TabBar.jsx';
 import ThemeMenu from './ThemeMenu.jsx';
 
 function BrandMark() {
@@ -160,6 +161,7 @@ export default function Layout() {
           <p>Sample data, not an official NUST service.</p>
         </div>
       </footer>
+      <TabBar links={links} role={user?.role} alerts={activeAlerts.length} />
     </>
   );
 }

@@ -96,3 +96,13 @@ export function alertScope(alert) {
 
 export const CROWD_LABELS = { seats: 'Seats free', standing: 'Standing room', full: 'Full' };
 export const SEVERITY_LABELS = { info: 'Notice', delay: 'Delay', closure: 'Closure' };
+
+// The stops a shuttle has yet to reach on this run, with timetable minutes from where it is now.
+export function stopsAhead(v, direction) {
+  const { stops, minutes, route } = direction;
+  const last = route.loop ? route.stops.length : stops.length - 1; // loops are listed twice
+  if (v.stopIndex >= last) return [];
+  const now = minutes[v.stopIndex] + (minutes[v.stopIndex + 1] - minutes[v.stopIndex]) * (v.progress || 0);
+  return stops.slice(v.stopIndex + 1, last + 1)
+    .map((stop, i) => ({ stop, index: v.stopIndex + 1 + i, minutes: Math.round(minutes[v.stopIndex + 1 + i] - now) }));
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import TripForm from '../components/TripForm.jsx';
 import { ConfirmButton, LoadError, RouteChain, Segmented, Skeleton, StatusPanel, Tag } from '../components/ui.jsx';
@@ -83,6 +83,7 @@ export default function TripsPage() {
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const form = useRef(null);
   const [query, setQuery] = useState('');
   const [day, setDay] = useState('');
   const [editing, setEditing] = useState(null);
@@ -97,6 +98,7 @@ export default function TripsPage() {
   useEffect(() => {
     if (location.state?.prefill) {
       setPrefill(location.state.prefill);
+      requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'start' }));
       navigate(location.pathname, { replace: true, state: null });
     }
   }, [location.state, location.pathname, navigate]);
@@ -162,9 +164,10 @@ export default function TripsPage() {
         <header className="section-head">
           <h1 id="trips-title">My trips</h1>
           <p>Your regular trips, one tap away. Hi, {user.name}.</p>
+          {list.length > 0 && <button type="button" className="link-button trips-jump" onClick={() => form.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>Add a trip</button>}
         </header>
-        <div className="trips-layout">
-          <div className="trips-side">
+        <div className="trips-layout saved-trips">
+          <div className="trips-side" ref={form}>
             {net.status === 'ready' ? (
               <TripForm
                 initial={editing || prefill || undefined}
@@ -198,7 +201,7 @@ export default function TripsPage() {
               {list.length > 0 && (
                 <ul className="trip-list">
                   {list.map((trip) => (
-                    <TripCard key={trip.id} trip={trip} editing={editing?.id === trip.id} onEdit={(t) => { setEditing(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onDelete={remove} />
+                    <TripCard key={trip.id} trip={trip} editing={editing?.id === trip.id} onEdit={(t) => { setEditing(t); form.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }} onDelete={remove} />
                   ))}
                 </ul>
               )}
