@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Route } from '../models/Network.js';
 import { loadNetworkJson, refreshNetwork, routeToJson } from '../live/network.js';
-import { loadFleet } from '../live/hub.js';
+import { loadFleet, resetRoute } from '../live/hub.js';
 import { asyncRoute, invalid, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { requireRole } from '../middleware/auth.js';
@@ -32,6 +32,7 @@ router.patch('/routes/:id', requireRole('admin'), asyncRoute(async (req, res) =>
   await route.save();
   await refreshNetwork();
   await loadFleet();
+  resetRoute(route._id);
   res.json({ route: routeToJson(route) });
 }));
 

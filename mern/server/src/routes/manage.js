@@ -15,6 +15,7 @@ import { benchesFor } from '../lib/benches.js';
 import { requireRole } from '../middleware/auth.js';
 import { refreshNetwork, routeToJson } from '../live/network.js';
 import { loadFleet, resetRoute } from '../live/hub.js';
+import { forgetRouteStats } from '../live/model.js';
 import { forgetKeys } from './telemetry.js';
 
 const router = Router();
@@ -83,7 +84,10 @@ router.put('/stops/:id', admin, asyncRoute(async (req, res) => {
   const stop = await Stop.findById(req.params.id);
   if (!stop) throw notFound('That stop does not exist.');
   // A renamed stop drops its short map name, so the new name shows.
-  if (stop.name !== data.name) stop.mapName = undefined;
+  if (stop.name !== data.name) {
+    stop.mapName = undefined;
+    stop.extraLabel = undefined;
+  }
   stop.set({ ...data, custom: true });
   await stop.save();
   await refreshNetwork();
@@ -151,7 +155,8 @@ async function applyRouteChange(routeId, { stopsChanged = false } = {}) {
   await refreshNetwork();
   forgetKeys();
   await loadFleet();
-  if (stopsChanged) await resetRoute(routeId);
+  resetRoute(routeId);
+  if (stopsChanged) await forgetRouteStats(routeId);
 }
 
 router.post('/routes', admin, asyncRoute(async (req, res) => {

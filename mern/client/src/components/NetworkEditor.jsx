@@ -198,7 +198,7 @@ export default function NetworkEditor() {
           <h2 className="side-title">Routes</h2>
           <button type="button" className="button button-quiet button-small" onClick={() => setRoute('new')}>Add route</button>
         </div>
-        {route && <RouteForm key={route} route={routes.find((r) => r.id === route)} onDone={() => setRoute(null)} />}
+        {(route === 'new' || routes.some((r) => r.id === route)) && <RouteForm key={route} route={routes.find((r) => r.id === route)} onDone={() => setRoute(null)} />}
         <div className="table-scroll">
           <table className="data-table">
             <thead><tr><th scope="col">Route</th><th scope="col">Runs</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
@@ -223,7 +223,7 @@ export default function NetworkEditor() {
           <h2 className="side-title">Stops</h2>
           <button type="button" className="button button-quiet button-small" onClick={() => setStop('new')}>Add stop</button>
         </div>
-        {stop && <StopForm key={stop} stop={stops.find((s) => s.id === stop)} onDone={() => setStop(null)} />}
+        {(stop === 'new' || stops.some((s) => s.id === stop)) && <StopForm key={stop} stop={stops.find((s) => s.id === stop)} onDone={() => setStop(null)} />}
         <div className="table-scroll">
           <table className="data-table">
             <thead><tr><th scope="col">Stop</th><th scope="col">Routes</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>

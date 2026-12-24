@@ -3,6 +3,8 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { browser, startDb, stopDb } from './helpers.js';
 import { syncGeo } from '../seed/seed.js';
+import { loadFleet, simulatorTick, snapshot } from '../src/live/hub.js';
+import { refreshNetwork } from '../src/live/network.js';
 
 describe('Admin: stops and routes', () => {
   let admin;
@@ -86,6 +88,25 @@ describe('Admin: stops and routes', () => {
     const before = (await network()).routes.find((r) => r.id === 'ring').geoPath;
     await syncGeo();
     assert.deepEqual((await network()).routes.find((r) => r.id === 'ring').geoPath, before);
+  });
+
+  it('never shows more riders than seats after seats are lowered', async () => {
+    await refreshNetwork();
+    await loadFleet();
+    const rushHour = new Date('2026-12-21T03:45:00Z'); // Monday 8:45 am on campus
+    await simulatorTick(rushHour);
+    const luqman = (await network()).routes.find((r) => r.id === 'luqman');
+    const res = await admin.send('put', '/api/routes/luqman', {
+      name: luqman.name, color: luqman.color, loop: luqman.loop,
+      shuttles: luqman.shuttles, peakShuttles: luqman.peakShuttles, seats: 4,
+      stops: luqman.stops.map(([id, minutes]) => ({ stop: id, minutes })),
+    });
+    assert.equal(res.status, 200);
+    const later = new Date(rushHour.getTime() + 30_000);
+    await simulatorTick(later);
+    const running = snapshot(later).vehicles.filter((v) => v.route === 'luqman');
+    assert.ok(running.length > 0);
+    for (const v of running) assert.ok(v.occupied <= 4 && v.zones.length === 4, `${v.id}: ${v.occupied} in ${v.zones.length}`);
   });
 
   it('will not delete a stop that is in use (409)', async () => {
