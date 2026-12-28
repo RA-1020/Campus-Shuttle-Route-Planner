@@ -149,6 +149,8 @@ The React screens have their own tests (Vitest and Testing Library, against a pr
 npm run test:client
 ```
 
+GitHub runs both, and the production build, on every pull request (`.github/workflows/tests.yml`).
+
 ## Deploy
 
 `render.yaml` describes one Render web service. Express serves both the API and the built
