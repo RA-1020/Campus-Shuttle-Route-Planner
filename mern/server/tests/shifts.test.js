@@ -22,4 +22,13 @@ describe('Shuttles switched off by the office', () => {
     assert.equal(await onMap(), false);
     await admin.send('patch', '/api/admin/vehicles/RR-3', { active: true }).expect(200);
   });
+
+  test("Switching a shuttle off ends its driver's shift", async () => {
+    const driver = await browser({ as: 'driver' });
+    await driver.send('post', '/api/driver/shift', { vehicle: 'RR-4' }).expect(201);
+    await admin.send('patch', '/api/admin/vehicles/RR-4', { active: false }).expect(200);
+
+    assert.equal((await driver.get('/api/driver/me').expect(200)).body.shift, null);
+    await driver.send('post', '/api/driver/status', { state: 'delayed' }).expect(403);
+  });
 });

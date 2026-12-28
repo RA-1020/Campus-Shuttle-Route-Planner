@@ -4,6 +4,7 @@ import { User } from '../models/User.js';
 import { Trip } from '../models/Trip.js';
 import { Alert } from '../models/Alert.js';
 import { Vehicle } from '../models/Vehicle.js';
+import { Shift } from '../models/Shift.js';
 import { StopEvent } from '../models/StopEvent.js';
 import { forgetKeys } from './telemetry.js';
 import { loadFleet, modelInfo, snapshot } from '../live/hub.js';
@@ -96,6 +97,7 @@ router.patch('/vehicles/:id', asyncRoute(async (req, res) => {
   vehicle.active = active;
   if (!active) vehicle.driver = null;
   await vehicle.save();
+  if (!active) await Shift.endAll({ vehicle: vehicle._id });
   forgetKeys();
   await loadFleet();
   res.json({ vehicle: vehicle.toPublic() });

@@ -106,7 +106,7 @@ Stop events expire after 30 days (TTL index).
 | POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed |
 | POST | `/alerts/:id/reject` | Reject a proposal (admin) |
 | GET | `/admin/vehicles` | Shuttles with sensor status, riders, delay, driver and key hint |
-| PATCH | `/admin/vehicles/:id` | `{ active }`. A switched-off shuttle's box is refused |
+| PATCH | `/admin/vehicles/:id` | `{ active }`. A switched-off shuttle's box is refused and its driver's shift ends |
 | POST | `/admin/vehicles/:id/key` | Issue a new device key. Returned once; the old key stops working |
 
 ## Example
