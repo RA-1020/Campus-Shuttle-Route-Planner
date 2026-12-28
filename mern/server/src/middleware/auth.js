@@ -66,10 +66,10 @@ export const requireRole = (...roles) => (req, _res, next) => {
 // Every request that changes data must echo the CSRF cookie in X-CSRF-Token.
 export function requireCsrf(req, _res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  const cookie = req.cookies[CSRF_COOKIE];
-  const header = req.get('X-CSRF-Token');
-  const ok = cookie && header && cookie.length === header.length &&
-    crypto.timingSafeEqual(Buffer.from(cookie), Buffer.from(header));
+  const cookie = Buffer.from(String(req.cookies[CSRF_COOKIE] || ''));
+  const header = Buffer.from(req.get('X-CSRF-Token') || '');
+  // Compare lengths in bytes: timingSafeEqual throws when they differ.
+  const ok = cookie.length > 0 && cookie.length === header.length && crypto.timingSafeEqual(cookie, header);
   if (!ok) return next(forbidden('Your session has expired. Reload the page and try again.'));
   next();
 }

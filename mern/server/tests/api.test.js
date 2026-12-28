@@ -75,6 +75,11 @@ describe('Authentication', () => {
     await agent.post('/api/trips').send(validTrip).expect(403);
     await agent.post('/api/trips').set('X-CSRF-Token', 'f'.repeat(64)).send(validTrip).expect(403);
   });
+
+  test('A CSRF token with accented letters is refused with 403, not a server error', async () => {
+    const agent = await browser({ as: 'student' });
+    await agent.post('/api/trips').set('X-CSRF-Token', 'é'.repeat(64)).send(validTrip).expect(403);
+  });
 });
 
 describe('Saved trips (ownership)', () => {
