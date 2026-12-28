@@ -21,6 +21,10 @@ describe('Network and general HTTP behaviour', () => {
     assert.match(res.body.error, /No API route/);
   });
 
+  test('A badly encoded address is refused with 400', async () => {
+    await request(app()).get('/api/live/stops/%E0%A4%A').expect(400);
+  });
+
   test('Security headers are set and the server is not advertised', async () => {
     const res = await request(app()).get('/api/health').expect(200);
     assert.ok(res.headers['content-security-policy']);
