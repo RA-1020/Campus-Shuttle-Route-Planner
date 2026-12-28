@@ -31,7 +31,7 @@ office). Only an admin can change someone's role.
 | Method | Path | Who | Body | Result |
 |---|---|---|---|---|
 | GET | `/auth/me` | anyone | | `{ user \| null, csrfToken }` |
-| POST | `/auth/register` | anyone | `{ name, email, password }` (8–72 chars) | 201 `{ user, csrfToken }` |
+| POST | `/auth/register` | anyone | `{ name, email, password }` (8–72 chars, at most 72 bytes) | 201 `{ user, csrfToken }` |
 | POST | `/auth/login` | anyone | `{ email, password }` | `{ user, csrfToken }` or 401 |
 | POST | `/auth/logout` | anyone | | `{ user: null, csrfToken }` |
 
