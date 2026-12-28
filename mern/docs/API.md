@@ -103,7 +103,7 @@ Stop events expire after 30 days (TTL index).
 | GET | `/admin/users?q=` | Accounts with their number of saved trips |
 | PATCH | `/admin/users/:id` | `{ role: student\|driver\|admin }`. You cannot change your own role. Losing the driver role ends the shift |
 | GET | `/admin/approvals` | Driver proposals waiting for review |
-| POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed |
+| POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed or its end has passed |
 | POST | `/alerts/:id/reject` | Reject a proposal (admin) |
 | GET | `/admin/vehicles` | Shuttles with sensor status, riders, delay, driver and key hint |
 | PATCH | `/admin/vehicles/:id` | `{ active }`. A switched-off shuttle's box is refused and its driver's shift ends |

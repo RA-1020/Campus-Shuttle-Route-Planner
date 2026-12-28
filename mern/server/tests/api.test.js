@@ -355,6 +355,13 @@ describe('Drivers, shifts and approvals', () => {
     await admin.send('post', `/api/alerts/${id}/approve`).expect(409);
   });
 
+  test('A proposal whose end has passed cannot be approved (409), only rejected', async () => {
+    const over = { ...proposal, title: 'Yesterday only', startsAt: new Date(Date.now() - 7_200_000), endsAt: new Date(Date.now() - 3_600_000) };
+    const { id } = (await driver.send('post', '/api/driver/proposals', over).expect(201)).body.alert;
+    await admin.send('post', `/api/alerts/${id}/approve`).expect(409);
+    await admin.send('post', `/api/alerts/${id}/reject`).expect(200);
+  });
+
   test('A rejected proposal never goes public', async () => {
     const { body } = await driver.send('post', '/api/driver/proposals', { ...proposal, title: 'Duplicate report' }).expect(201);
     await admin.send('post', `/api/alerts/${body.alert.id}/reject`).expect(200);

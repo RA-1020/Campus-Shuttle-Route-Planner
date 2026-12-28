@@ -97,11 +97,14 @@ router.delete('/:id', requireRole('admin'), asyncRoute(async (req, res) => {
 async function review(req, res, decision) {
   const alert = await findAlert(req.params.id);
   if (alert.review !== 'pending') throw conflict('That alert has already been reviewed.');
+  if (decision === 'published' && alert.endsAt && alert.endsAt <= new Date()) {
+    throw conflict('That alert has already ended. Reject it, or post a new one.');
+  }
   alert.review = decision;
   alert.reviewedBy = req.user._id;
   alert.reviewedAt = new Date();
   if (decision === 'published' && alert.startsAt < alert.reviewedAt) alert.startsAt = alert.reviewedAt;
-  if (alert.endsAt && alert.endsAt <= alert.startsAt) alert.endsAt = null;
+
   await alert.save();
   await changed();
   res.json({ alert: alert.toPublic() });
