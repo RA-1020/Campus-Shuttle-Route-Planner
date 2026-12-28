@@ -13,6 +13,10 @@ export function errorHandler(err, req, res, _next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'The request body is not valid JSON.' });
   }
+  // Express raises this for addresses such as /api/trips/%E0%A4%A.
+  if (err instanceof URIError) {
+    return res.status(400).json({ error: 'The address is not valid.' });
+  }
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'The request is too large.' });
   }

@@ -17,12 +17,14 @@ const limiter = rateLimit({
 });
 
 const email = z.string({ error: 'Enter your email address.' }).trim().toLowerCase()
-  .max(120).email('Enter a valid email address.');
+  .max(120, 'Use an email address of 120 characters or fewer.').email('Enter a valid email address.');
 
 const registerSchema = z.object({
   name: z.string({ error: 'Enter your name.' }).trim().min(1, 'Enter your name.').max(40, 'Keep your name to 40 characters.'),
   email,
-  password: z.string({ error: 'Choose a password.' }).min(8, 'Use at least 8 characters.').max(72, 'Use 72 characters or fewer.'),
+  password: z.string({ error: 'Choose a password.' }).min(8, 'Use at least 8 characters.').max(72, 'Use 72 characters or fewer.')
+    // bcrypt ignores everything after 72 bytes, and accented or Urdu letters take more than one.
+    .refine((p) => Buffer.byteLength(p) <= 72, 'That password is too long. Use fewer characters.'),
 });
 
 const loginSchema = z.object({

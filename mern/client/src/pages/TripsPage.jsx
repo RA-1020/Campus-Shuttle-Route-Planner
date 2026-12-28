@@ -7,47 +7,18 @@ import { useNetwork } from '../context/NetworkContext.jsx';
 import { useLive } from '../context/LiveContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { del, post, put } from '../api.js';
-import { useApi, useDebounced, useDocumentTitle } from '../hooks.js';
-import { WEEK, dayCodeFor, formatTime, planTrip, serviceKeyFor, toMinutes } from '../lib/planner.js';
+import { useApi, useDebounced, useDocumentTitle, useNow } from '../hooks.js';
+import { WEEK, formatTime, toMinutes } from '../lib/planner.js';
 import { canFollow, journeyLink } from '../lib/ride.js';
-import { daysText, journeyCrowding, stopName } from '../lib/journey.js';
-
-// Today if it is one of the trip's days, otherwise its next day.
-function nextTripDay(days) {
-  const today = dayCodeFor(new Date());
-  const start = today ? WEEK.findIndex((d) => d.code === today) : 0;
-  for (let i = 0; i < 5; i++) {
-    const day = WEEK[(start + i) % 5];
-    if (days.includes(day.code)) {
-      let when = day.short;
-      if (today && i === 0) when = 'Today';
-      else if (today && i === 1 && start + 1 < 5) when = 'Tomorrow';
-      return { code: day.code, when };
-    }
-  }
-  return { code: 'mon', when: 'Mon' };
-}
-
-function nextShuttle(trip) {
-  const next = nextTripDay(trip.days);
-  const day = serviceKeyFor(next.code);
-  const result = planTrip({
-    from: trip.from, to: trip.to, day, mode: trip.mode, time: toMinutes(trip.time),
-    early: trip.mode === 'arrive' ? trip.early : 0, transfer: trip.allowChanges,
-  });
-  const best = result.journeys[0];
-  if (result.status === 'ok') {
-    const crowd = journeyCrowding(best, day);
-    return { ...next, best, time: formatTime(best.board), note: `arrives ${formatTime(best.arrive)}`, routes: best.legs.map((l) => l.route), tag: crowd === 'full' ? 'Likely full' : crowd === 'busy' ? 'Busy' : '' };
-  }
-  return { ...next, time: 'Walk', note: `about ${result.walk} min`, routes: [], tag: '' };
-}
+import { daysText, stopName } from '../lib/journey.js';
+import { nextShuttle } from '../lib/trips.js';
 
 function TripCard({ trip, editing, onEdit, onDelete }) {
   const navigate = useNavigate();
   const net = useNetwork();
   const { snapshot } = useLive();
-  const next = net.status === 'ready' ? nextShuttle(trip) : null;
+  const now = useNow();
+  const next = net.status === 'ready' ? nextShuttle(trip, now) : null;
   const follow = next?.best && canFollow(next.best, next.code, snapshot?.clock);
   const plan = () => {
     const params = new URLSearchParams({ from: trip.from, to: trip.to, day: next?.code || 'mon', mode: trip.mode, time: trip.time });
@@ -136,17 +107,18 @@ export default function TripsPage() {
 
   const list = trips.data?.trips || [];
   const filtering = Boolean(q || day);
+  const byTime = (a, b) => a.time.localeCompare(b.time);
 
   async function create(trip) {
     const { trip: saved } = await post('/trips', trip);
     setPrefill(null);
-    trips.setData((d) => ({ trips: [...(d?.trips || []), saved].sort((a, b) => a.time.localeCompare(b.time)) }));
+    trips.setData((d) => ({ trips: [...(d?.trips || []), saved].sort(byTime) }));
     toast(`Saved “${saved.label}”.`);
   }
 
   async function update(trip) {
     const { trip: saved } = await put(`/trips/${editing.id}`, trip);
-    trips.setData((d) => ({ trips: d.trips.map((t) => (t.id === saved.id ? saved : t)) }));
+    trips.setData((d) => ({ trips: d.trips.map((t) => (t.id === saved.id ? saved : t)).sort(byTime) }));
     setEditing(null);
     toast('Trip updated.');
   }

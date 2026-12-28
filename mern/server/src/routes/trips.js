@@ -6,6 +6,7 @@ import { TIME_RE, WEEKDAYS } from '../models/enums.js';
 import { asyncRoute, badRequest, conflict, forbidden, invalid, notFound } from '../lib/errors.js';
 import { isObjectId, parse } from '../lib/validate.js';
 import { requireAuth } from '../middleware/auth.js';
+import { formatTime, toMinutes } from '../../../shared/planner.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -39,7 +40,8 @@ async function checkTrip(data) {
   else if (data.from === data.to) fields.to = 'Choose a destination different from where you start.';
   const settings = await Settings.findById('planner').lean();
   if (settings && (data.time < settings.serviceStart || data.time > settings.serviceEnd)) {
-    fields.time = 'Pick a time between 6:00 am and 11:00 pm.';
+    const [start, end] = [settings.serviceStart, settings.serviceEnd].map((t) => formatTime(toMinutes(t)));
+    fields.time = `Pick a time between ${start} and ${end}.`;
   }
   if (Object.keys(fields).length) throw invalid(fields);
 }

@@ -21,6 +21,10 @@ describe('Network and general HTTP behaviour', () => {
     assert.match(res.body.error, /No API route/);
   });
 
+  test('A badly encoded address is refused with 400', async () => {
+    await request(app()).get('/api/live/stops/%E0%A4%A').expect(400);
+  });
+
   test('Security headers are set and the server is not advertised', async () => {
     const res = await request(app()).get('/api/health').expect(200);
     assert.ok(res.headers['content-security-policy']);
@@ -58,6 +62,19 @@ describe('Authentication', () => {
     assert.ok(res.body.fields.name && res.body.fields.email && res.body.fields.password);
   });
 
+  test('An email that is too long says so', async () => {
+    const agent = await browser();
+    const res = await agent.send('post', '/api/auth/register', { name: 'Omar', email: `${'a'.repeat(120)}@example.com`, password: 'password-123' }).expect(422);
+    assert.match(res.body.fields.email, /120 characters/);
+  });
+
+  test('A password over 72 bytes is refused, because bcrypt would ignore the rest', async () => {
+    const agent = await browser();
+    const res = await agent.send('post', '/api/auth/register', { name: 'Omar', email: 'omar@example.com', password: 'é'.repeat(40) }).expect(422);
+    assert.match(res.body.fields.password, /too long/);
+    await agent.send('post', '/api/auth/register', { name: 'Omar', email: 'omar@example.com', password: 'é'.repeat(36) }).expect(201);
+  });
+
   test('Registering an email twice returns 409', async () => {
     const agent = await browser();
     await agent.send('post', '/api/auth/register', { name: 'Nida', email: 'nida@example.com', password: 'password-123' }).expect(409);
@@ -74,6 +91,11 @@ describe('Authentication', () => {
     const agent = await browser({ as: 'student' });
     await agent.post('/api/trips').send(validTrip).expect(403);
     await agent.post('/api/trips').set('X-CSRF-Token', 'f'.repeat(64)).send(validTrip).expect(403);
+  });
+
+  test('A CSRF token with accented letters is refused with 403, not a server error', async () => {
+    const agent = await browser({ as: 'student' });
+    await agent.post('/api/trips').set('X-CSRF-Token', 'é'.repeat(64)).send(validTrip).expect(403);
   });
 });
 
@@ -97,6 +119,17 @@ describe('Saved trips (ownership)', () => {
     assert.ok(res.body.fields.days && res.body.fields.time && res.body.fields.early);
     res = await alice.send('post', '/api/trips', { ...validTrip, from: 'narnia' }).expect(422);
     assert.ok(res.body.fields.from);
+  });
+
+  test('A time outside the planner hours is refused, naming the hours in the settings', async () => {
+    const settings = mongoose.connection.db.collection('settings');
+    await settings.updateOne({ _id: 'planner' }, { $set: { serviceStart: '07:00' } });
+    try {
+      const res = await alice.send('post', '/api/trips', { ...validTrip, time: '06:30' }).expect(422);
+      assert.equal(res.body.fields.time, 'Pick a time between 7:00 am and 11:00 pm.');
+    } finally {
+      await settings.updateOne({ _id: 'planner' }, { $set: { serviceStart: '06:00' } });
+    }
   });
 
   test('Creating a trip returns 201, a Location header, and days in week order', async () => {
@@ -320,6 +353,13 @@ describe('Drivers, shifts and approvals', () => {
     await admin.send('post', `/api/alerts/${id}/approve`).expect(200);
     assert.ok((await request(app()).get('/api/alerts?status=active')).body.alerts.some((a) => a.id === id));
     await admin.send('post', `/api/alerts/${id}/approve`).expect(409);
+  });
+
+  test('A proposal whose end has passed cannot be approved (409), only rejected', async () => {
+    const over = { ...proposal, title: 'Yesterday only', startsAt: new Date(Date.now() - 7_200_000), endsAt: new Date(Date.now() - 3_600_000) };
+    const { id } = (await driver.send('post', '/api/driver/proposals', over).expect(201)).body.alert;
+    await admin.send('post', `/api/alerts/${id}/approve`).expect(409);
+    await admin.send('post', `/api/alerts/${id}/reject`).expect(200);
   });
 
   test('A rejected proposal never goes public', async () => {

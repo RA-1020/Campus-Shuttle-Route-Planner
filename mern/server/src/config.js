@@ -7,7 +7,6 @@ export const config = {
   mongoUri: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/campus-shuttle',
   jwtSecret: env.JWT_SECRET,
   cookieSecure: env.NODE_ENV === 'production',
-  clientOrigin: env.CLIENT_ORIGIN || 'http://localhost:5173',
   timezone: env.TIMEZONE || 'Asia/Karachi',
   // Built-in sensor simulator: 'on' (default) or 'off' when real devices or
   // the separate device simulator (npm run devices) send readings.

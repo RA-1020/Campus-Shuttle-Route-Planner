@@ -31,7 +31,7 @@ office). Only an admin can change someone's role.
 | Method | Path | Who | Body | Result |
 |---|---|---|---|---|
 | GET | `/auth/me` | anyone | | `{ user \| null, csrfToken }` |
-| POST | `/auth/register` | anyone | `{ name, email, password }` (8–72 chars) | 201 `{ user, csrfToken }` |
+| POST | `/auth/register` | anyone | `{ name, email, password }` (8–72 chars, at most 72 bytes) | 201 `{ user, csrfToken }` |
 | POST | `/auth/login` | anyone | `{ email, password }` | `{ user, csrfToken }` or 401 |
 | POST | `/auth/logout` | anyone | | `{ user: null, csrfToken }` |
 
@@ -101,12 +101,12 @@ Stop events expire after 30 days (TTL index).
 |---|---|---|
 | GET | `/admin/overview` | Shuttles on the road, approvals waiting, stops served today, model accuracy, busiest origins and destinations, trips by day |
 | GET | `/admin/users?q=` | Accounts with their number of saved trips |
-| PATCH | `/admin/users/:id` | `{ role: student\|driver\|admin }`. You cannot change your own role |
+| PATCH | `/admin/users/:id` | `{ role: student\|driver\|admin }`. You cannot change your own role. Losing the driver role ends the shift |
 | GET | `/admin/approvals` | Driver proposals waiting for review |
-| POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed |
+| POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed or its end has passed |
 | POST | `/alerts/:id/reject` | Reject a proposal (admin) |
 | GET | `/admin/vehicles` | Shuttles with sensor status, riders, delay, driver and key hint |
-| PATCH | `/admin/vehicles/:id` | `{ active }`. A switched-off shuttle's box is refused |
+| PATCH | `/admin/vehicles/:id` | `{ active }`. A switched-off shuttle's box is refused and its driver's shift ends |
 | POST | `/admin/vehicles/:id/key` | Issue a new device key. Returned once; the old key stops working |
 
 ## Example

@@ -10,4 +10,9 @@ const shiftSchema = new mongoose.Schema({
 
 shiftSchema.index({ vehicle: 1, endedAt: 1 });
 
+// Ends the running shifts that match, e.g. { vehicle: 'RR-1' } or { driver: id }.
+shiftSchema.statics.endAll = function (filter) {
+  return this.updateMany({ ...filter, endedAt: null }, { endedAt: new Date() });
+};
+
 export const Shift = mongoose.model('Shift', shiftSchema);
