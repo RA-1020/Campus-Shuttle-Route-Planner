@@ -17,7 +17,7 @@ const limiter = rateLimit({
 });
 
 const email = z.string({ error: 'Enter your email address.' }).trim().toLowerCase()
-  .max(120).email('Enter a valid email address.');
+  .max(120, 'Use an email address of 120 characters or fewer.').email('Enter a valid email address.');
 
 const registerSchema = z.object({
   name: z.string({ error: 'Enter your name.' }).trim().min(1, 'Enter your name.').max(40, 'Keep your name to 40 characters.'),

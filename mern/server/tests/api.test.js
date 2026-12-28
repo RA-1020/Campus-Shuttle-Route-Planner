@@ -62,6 +62,12 @@ describe('Authentication', () => {
     assert.ok(res.body.fields.name && res.body.fields.email && res.body.fields.password);
   });
 
+  test('An email that is too long says so', async () => {
+    const agent = await browser();
+    const res = await agent.send('post', '/api/auth/register', { name: 'Omar', email: `${'a'.repeat(120)}@example.com`, password: 'password-123' }).expect(422);
+    assert.match(res.body.fields.email, /120 characters/);
+  });
+
   test('A password over 72 bytes is refused, because bcrypt would ignore the rest', async () => {
     const agent = await browser();
     const res = await agent.send('post', '/api/auth/register', { name: 'Omar', email: 'omar@example.com', password: 'é'.repeat(40) }).expect(422);
