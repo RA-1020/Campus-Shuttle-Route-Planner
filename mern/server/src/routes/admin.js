@@ -66,7 +66,11 @@ router.patch('/users/:id', asyncRoute(async (req, res) => {
   if (!user) throw notFound('That user does not exist.');
   user.role = role;
   await user.save();
-  if (role !== 'driver') await Vehicle.updateMany({ driver: user._id }, { driver: null });
+  if (role !== 'driver') {
+    await Vehicle.updateMany({ driver: user._id }, { driver: null });
+    await Shift.endAll({ driver: user._id });
+    await loadFleet();
+  }
   res.json({ user: user.toPublic() });
 }));
 

@@ -101,7 +101,7 @@ Stop events expire after 30 days (TTL index).
 |---|---|---|
 | GET | `/admin/overview` | Shuttles on the road, approvals waiting, stops served today, model accuracy, busiest origins and destinations, trips by day |
 | GET | `/admin/users?q=` | Accounts with their number of saved trips |
-| PATCH | `/admin/users/:id` | `{ role: student\|driver\|admin }`. You cannot change your own role |
+| PATCH | `/admin/users/:id` | `{ role: student\|driver\|admin }`. You cannot change your own role. Losing the driver role ends the shift |
 | GET | `/admin/approvals` | Driver proposals waiting for review |
 | POST | `/alerts/:id/approve` | Publish a proposal (admin). 409 if already reviewed |
 | POST | `/alerts/:id/reject` | Reject a proposal (admin) |

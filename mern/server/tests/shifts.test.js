@@ -32,3 +32,18 @@ describe('Shuttles switched off by the office', () => {
     await driver.send('post', '/api/driver/status', { state: 'delayed' }).expect(403);
   });
 });
+
+describe('Drivers who change role', () => {
+  test('Losing the driver role ends the shift and frees the shuttle', async () => {
+    const admin = await browser({ as: 'admin' });
+    const driver = await browser({ as: 'driver' });
+    const setRole = (role) => admin.send('patch', `/api/admin/users/${driver.user.id}`, { role }).expect(200);
+    await driver.send('post', '/api/driver/shift', { vehicle: 'RR-5' }).expect(201);
+    await setRole('student');
+    await setRole('driver'); // back again: the old shift must not come back with the role
+
+    assert.equal((await driver.get('/api/driver/me').expect(200)).body.shift, null);
+    const { vehicles } = (await driver.get('/api/driver/vehicles').expect(200)).body;
+    assert.equal(vehicles.find((v) => v.id === 'RR-5').driver, null);
+  });
+});
