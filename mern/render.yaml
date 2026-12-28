@@ -20,5 +20,7 @@ services:
         sync: false
       - key: SEED_STUDENT_PASSWORD
         sync: false
+      - key: SEED_DRIVER_PASSWORD
+        sync: false
       - key: TIMEZONE
         value: Asia/Karachi
