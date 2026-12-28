@@ -24,11 +24,14 @@ export async function loadFleet() {
   const byRoute = {};
   for (const v of vehicles) {
     const seats = v.benches.reduce((s, b) => s + b.zones, 0);
-    const expired = v.status?.until && new Date(v.status.until) < new Date();
     map.set(v._id, {
       id: v._id, route: v.route, benches: v.benches, seats,
       driver: v.driver ? v.driver.name : null,
-      status: expired || !v.status ? { state: 'ok', note: '' } : { state: v.status.state, note: v.status.note, until: v.status.until },
+      // Worked out each time it is read, so a driver's status ends on time by itself.
+      get status() {
+        const { state, note, until } = v.status || {};
+        return !state || (until && new Date(until) < new Date()) ? { state: 'ok', note: '' } : { state, note, until };
+      },
     });
     (byRoute[v.route] ||= []).push(v._id);
   }

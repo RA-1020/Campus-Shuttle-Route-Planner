@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { app, browser, signUp, startDb, stopDb, validTrip } from './helpers.js';
 import request from 'supertest';
+import { fleetVehicle, loadFleet } from '../src/live/hub.js';
+import { Vehicle } from '../src/models/Vehicle.js';
 
 before(startDb);
 after(stopDb);
@@ -336,6 +338,14 @@ describe('Drivers, shifts and approvals', () => {
     const res = await driver.send('post', '/api/driver/status', { state: 'delayed', note: 'Traffic' }).expect(200);
     assert.ok(res.body.status.until, 'a status ends by itself');
     await driver.send('post', '/api/driver/status', { state: 'panic' }).expect(422);
+  });
+
+  test('A status ends by itself, without anything else changing', async () => {
+    await Vehicle.updateOne({ _id: 'RR-3' }, { status: { state: 'breakdown', note: 'Flat tyre', since: new Date(), until: new Date(Date.now() + 400) } });
+    await loadFleet();
+    assert.equal(fleetVehicle('RR-3').status.state, 'breakdown');
+    await new Promise((done) => { setTimeout(done, 500); });
+    assert.equal(fleetVehicle('RR-3').status.state, 'ok');
   });
 
   test('A proposal stays hidden until an admin approves it', async () => {

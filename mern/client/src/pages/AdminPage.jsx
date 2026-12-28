@@ -86,7 +86,7 @@ function Users() {
     try {
       const { user } = await patch(`/admin/users/${u.id}`, { role });
       users.setData((d) => ({ users: d.users.map((x) => (x.id === user.id ? { ...x, role: user.role } : x)) }));
-      toast(`${user.name} is now ${role === 'admin' ? 'an admin' : 'a student'}.`);
+      toast(`${user.name} is now ${role === 'admin' ? 'an admin' : `a ${role}`}.`);
     } catch (err) {
       toast(err.message);
     }
