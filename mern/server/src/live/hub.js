@@ -158,7 +158,8 @@ export function snapshot(now = new Date()) {
     const age = (now - new Date(state.at)) / 1000;
     if (age > 15 * 60) continue;
     const v = fleet.vehicles.get(state.id);
-    vehicles.push({ ...state, stale: age > STALE_SECONDS, driver: v?.driver || null, status: v?.status || { state: 'ok', note: '' } });
+    if (!v) continue; // switched off since its last reading
+    vehicles.push({ ...state, stale: age > STALE_SECONDS, driver: v.driver, status: v.status });
   }
   return { at: now.toISOString(), clock: { minutes: Math.floor(t.minutes), dayKey: t.dayKey, demo: t.demo }, vehicles };
 }
