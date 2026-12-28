@@ -17,7 +17,7 @@ how many seats will be left further along the route.
 - **React front end** with client-side routing: Plan, Live, Departures, Routes, Seats, Alerts, My trips, a driver screen and an admin dashboard.
 - **Express REST API** with MongoDB (Mongoose) in place of PHP + SQLite. See [docs/API.md](docs/API.md).
 - **Live seats from bench sensors** (new feature). Every shuttle reports its seat zones and position every 5 seconds with its own device key. Riders cannot edit seat data, so nobody can mark a shuttle full as a joke. The hardware design is in [docs/HARDWARE.md](docs/HARDWARE.md). The sensors are **simulated** for this project, through the same API real sensor boxes would use.
-- **A seat model that learns** (new feature). From every stop it learns how many riders get off and on, by direction, day and half hour, and works out the chance of a seat at any stop ahead. It scores itself on every forecast: off by about 1.3–1.8 seats on average, against about 2.8–2.9 using the timetable alone. See [docs/MODEL.md](docs/MODEL.md).
+- **A seat model that learns** (new feature). From every stop it learns how many riders get off and on, by direction, day and half hour, and works out the chance of a seat at any stop ahead. It scores itself on every forecast: off by about 1.3–1.8 seats on average, against about 2.8–3.0 using the timetable alone. See [docs/MODEL.md](docs/MODEL.md).
 - **Three roles.**
   - *Students* plan and save trips.
   - *Drivers* start a shift on a shuttle and set its status (late, broken down, out of service). The driver screen locks while the shuttle is moving. Drivers can also propose alerts.
@@ -34,6 +34,21 @@ how many seats will be left further along the route.
 The trip-planning algorithm (up to two changes, headways from shuttle counts, the Friday Jummah
 break) is carried over from Assignments 1 and 2 unchanged. It now lives in `shared/` and is used by
 both the browser and the server.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Requirements (SRS)](docs/SRS.md) | What the system must do, for whom, and how well |
+| [Design (SDS)](docs/SDS.md) | Architecture, modules, flows, security |
+| [Design decisions](docs/DESIGN-DECISIONS.md) | Why it is built this way, and what else was considered |
+| [UI design](docs/UI-DESIGN.md) | Colour, type, layout, accessibility, wording |
+| [Database](docs/DATABASE.md) | Every collection, field and index |
+| [API reference](docs/API.md) | Every endpoint |
+| [Test plan](docs/TEST-PLAN.md) | Each requirement and the test that covers it |
+| [Deployment](docs/DEPLOYMENT.md) | Setting up, updating, backups, problems |
+| [User guide](docs/USER-GUIDE.md) | For riders, drivers and the shuttle office |
+| [Hardware](docs/HARDWARE.md) and [seat model](docs/MODEL.md) | The sensor box and how seats are estimated |
 
 ## Screenshots
 
@@ -159,7 +174,7 @@ GitHub runs both, and the production build, on every pull request (`.github/work
 React app from the same origin, so the session cookie stays first-party and no CORS is needed.
 
 1. Create a free MongoDB Atlas cluster, add a database user, allow access from anywhere (`0.0.0.0/0`), and copy the connection string.
-2. On Render choose **New → Blueprint**, point it at this repository, and fill in `MONGODB_URI` and the two seed passwords. `JWT_SECRET` is generated for you.
+2. On Render choose **New → Blueprint**, point it at this repository, and fill in `MONGODB_URI` and the three seed passwords. `JWT_SECRET` is generated for you.
 3. The first start seeds the database.
 
 ## From PHP + SQLite to MongoDB
@@ -170,7 +185,7 @@ React app from the same origin, so the session cookie stays first-party and no C
 | `routes` + `route_stops` + `route_path` | `routes` | Stops and drawing path are embedded arrays, read in one query instead of three joins |
 | `service_days` + `service_windows` | `servicedays` | Peak and pause windows embedded |
 | `settings` (key/value rows) | `settings` | One document, `_id: "planner"`, with typed fields |
-| `users` | `users` | Adds `role` (`student` or `admin`). `passwordHash` (bcrypt) is never returned by queries |
+| `users` | `users` | Adds `role` (`student`, `driver` or `admin`). `passwordHash` (bcrypt) is never returned by queries |
 | `saved_trips` + `trip_days` | `trips` | `days` is an array on the trip; `user` references `users` and is indexed |
 | | `alerts` | New: notices, delays and closures. `review` (published, pending, rejected) and `source` (office or driver) for the approval flow |
 | | `vehicles` | New: each shuttle, its benches and sensor zones, the hash of its device key, driver and status |
@@ -211,7 +226,7 @@ mern/
     seed/geo-tools/  scripts that built the street geodata from OpenStreetMap
     sim/             device simulator that sends readings over HTTP
     tests/           API tests
-  docs/              API reference, hardware design, seat model, screenshots
+  docs/              requirements, design, API, database, tests, deployment, user guide
 ```
 
 ## Repository history
