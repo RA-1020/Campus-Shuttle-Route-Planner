@@ -7,7 +7,7 @@
     "dev": "node --watch --env-file-if-exists=.env src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
     "seed": "node --env-file-if-exists=.env seed/seed.js",
-    "test": "NODE_ENV=test SEED_HISTORY_DAYS=2 node --test --test-concurrency=1 tests/*.test.js",
+    "test": "node --env-file=tests/test.env --test --test-concurrency=1 tests/*.test.js",
     "devices": "node --env-file-if-exists=.env sim/devices.js"
   },
   "dependencies": {
