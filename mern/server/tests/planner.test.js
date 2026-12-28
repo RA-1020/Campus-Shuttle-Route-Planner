@@ -2,7 +2,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { planTrip, setNetwork, toMinutes } from '../../shared/planner.js';
+import { planTrip, setNetwork, toMinutes, walkMinutes, walkingTip } from '../../shared/planner.js';
 
 const network = JSON.parse(fs.readFileSync(new URL('../seed/network.json', import.meta.url), 'utf8'));
 
@@ -76,5 +76,50 @@ describe('Trip planner', () => {
     const result = planTrip(trip({ from: 'adm', to: 'nbs', time: toMinutes('10:00') }));
 
     assert.equal(result.status, 'no-route');
+  });
+});
+
+describe('Walking', () => {
+  const geo = JSON.parse(fs.readFileSync(new URL('../seed/geo.json', import.meta.url), 'utf8'));
+  const placed = { ...network, stops: network.stops.map((s) => ({ ...s, lng: geo.stops[s.id][0], lat: geo.stops[s.id][1] })) };
+  const ids = network.stops.map((s) => s.id);
+  beforeEach(() => setNetwork(placed));
+
+  it('times a walk from the real map, the same both ways', () => {
+    assert.ok(walkMinutes('seecs', 'gate1') >= 16 && walkMinutes('seecs', 'gate1') <= 24);
+    for (const a of ids) for (const b of ids) assert.equal(walkMinutes(a, b), walkMinutes(b, a));
+  });
+
+  it('still gives a time for a stop with no map position', () => {
+    setNetwork(network);
+    assert.ok(walkMinutes('seecs', 'gate1') > 0);
+  });
+
+  it('only suggests a walk that really helps, for every pair of stops', () => {
+    let nearby = 0;
+    for (const mode of ['depart', 'arrive']) for (const from of ids) for (const to of ids) {
+      if (from === to) continue;
+      const result = planTrip(trip({ from, to, mode, time: toMinutes('10:00') }));
+      const tip = walkingTip(result);
+      if (!tip) continue;
+      const here = mode === 'depart' ? Math.min(...result.journeys.map((j) => j.arrive)) : Math.max(...result.journeys.map((j) => j.board));
+      if (tip.kind === 'walk') {
+        assert.equal(tip.saves, mode === 'depart' ? here - (600 + tip.minutes) : 600 - tip.minutes - here);
+      } else {
+        nearby++;
+        const { journey: j, walkFrom, walkTo } = tip;
+        assert.equal(tip.saves, mode === 'depart' ? here - (j.arrive + walkTo) : j.board - walkFrom - here);
+        assert.ok(walkFrom <= 6 && walkTo <= 6 && walkFrom + walkTo < result.walk);
+        // The rider can be at the stop in time, and arrives by the deadline.
+        if (mode === 'depart') assert.ok(j.board >= 600 + walkFrom); else assert.ok(j.arrive + walkTo <= 600);
+        assert.ok(planTrip(tip.query).journeys.some((o) => o.board === j.board && o.arrive === j.arrive), 'the button leads to the same shuttle');
+      }
+      assert.ok(tip.saves >= 5);
+    }
+    assert.ok(nearby > 20, `${nearby} trips are helped by a short walk`);
+  });
+
+  it('has no tip when nothing runs', () => {
+    assert.equal(walkingTip(planTrip(trip({ day: 'weekend', from: 'adm', to: 'nbs', time: 600 }))), null);
   });
 });

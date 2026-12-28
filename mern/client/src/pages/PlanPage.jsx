@@ -9,7 +9,8 @@ import { useNetwork } from '../context/NetworkContext.jsx';
 import { useLive } from '../context/LiveContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useApi, useDocumentTitle } from '../hooks.js';
-import { dayCodeFor, getConfig, getRoutes, planTrip, serviceKeyFor, toInputTime, toMinutes } from '../lib/planner.js';
+import { dayCodeFor, getConfig, getRoutes, planTrip, serviceKeyFor, toInputTime, toMinutes, walkingTip } from '../lib/planner.js';
+import WalkTip from '../components/WalkTip.jsx';
 import { canFollow, journeyLink, runOf } from '../lib/ride.js';
 import { pauseText, summaryFor, walkText } from '../lib/journey.js';
 
@@ -150,6 +151,9 @@ export default function PlanPage() {
     flip.openMap();
   }
 
+  const tip = useMemo(() => (result ? walkingTip(result) : null), [result]);
+  const planTip = (q) => search({ ...form, from: q.from, to: q.to, time: toInputTime(q.time) });
+
   // Within the next hour today, ask the live system for seat chances at the start stop.
   const { snapshot, vehicles = [] } = useLive();
   const clock = snapshot?.clock;
@@ -276,10 +280,11 @@ export default function PlanPage() {
                   <h3 className="results-heading">{summaryFor(result).heading}</h3>
                   <p className="results-text">{summaryFor(result).text}</p>
                 </div>
+                {tip && <WalkTip tip={tip} mode={result.query.mode} onPlan={planTip} />}
                 {shown.length > 0 && (
                   <JourneyList journeys={shown} day={result.query.day} dayCode={result.query.dayCode} clock={clock} selected={selected} onSelect={pickJourney} arrivals={soon ? live.data?.arrivals || [] : []} />
                 )}
-                <p className="walk-note">{walkText(result)}</p>
+                {tip?.kind !== 'walk' && <p className="walk-note">{walkText(result)}</p>}
                 {pauseText(result.query) && <p className="walk-note">{pauseText(result.query)}</p>}
                 {closures.length > 0 && <p className="walk-note">Planned around {closures.length === 1 ? 'a closure' : `${closures.length} closures`}. <a href="/alerts" onClick={(e) => { e.preventDefault(); navigate('/alerts'); }}>See alerts</a>.</p>}
                 <div className="result-actions">

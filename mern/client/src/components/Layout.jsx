@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useNetwork } from '../context/NetworkContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { alertScope } from '../lib/journey.js';
+import { InstallButton, OfflineNote } from './AppStatus.jsx';
 import TabBar from './TabBar.jsx';
 import ThemeMenu from './ThemeMenu.jsx';
 
@@ -157,6 +158,7 @@ export default function Layout() {
           </div>
         </div>
       </header>
+      <OfflineNote />
       <AlertBanner />
       <main id="main" ref={main} tabIndex={-1}>
         <Outlet />
@@ -164,6 +166,7 @@ export default function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <p>Campus Shuttle</p>
+          <InstallButton />
           <p>Sample data, not an official NUST service.</p>
         </div>
       </footer>

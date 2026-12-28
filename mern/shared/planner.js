@@ -1,4 +1,4 @@
-// Trip planning, ported unchanged from Assignments 1 and 2.
+// Trip planning, first written for Assignments 1 and 2.
 // Pure functions over the network loaded from GET /api/network.
 
 let CONFIG = {};
@@ -7,6 +7,9 @@ let ROUTES = [];      // routes the planner may use (closures removed)
 let ALL_ROUTES = [];  // every route, for the map and route list
 let SERVICE = {};
 let DIRECTIONS = [];
+// Each route's departures by day, worked out once per network: one search asks for them
+// thousands of times.
+let TIMETABLES = new WeakMap();
 
 // Loads the network. Closure alerts remove routes, or stops from routes.
 export function setNetwork(data, { closedRoutes = [], closedStops = [] } = {}) {
@@ -19,6 +22,7 @@ export function setNetwork(data, { closedRoutes = [], closedStops = [] } = {}) {
     .map((r) => ({ ...r, stops: r.stops.filter(([id]) => !closedStops.includes(id)) }))
     .filter((r) => r.stops.length >= 2);
   DIRECTIONS = buildDirections();
+  TIMETABLES = new WeakMap();
 }
 
 export const getConfig = () => CONFIG;
@@ -139,9 +143,15 @@ export function headway(route, dayKey, peak) {
 
 // Departure times (minutes) from the start of a route on a given day.
 export function departuresFor(route, dayKey) {
-  const service = SERVICE[dayKey];
-  if (!service) return []; // weekend: no service
+  if (!SERVICE[dayKey]) return []; // weekend: no service
+  if (!TIMETABLES.has(route)) TIMETABLES.set(route, {});
+  const days = TIMETABLES.get(route);
+  if (!days[dayKey]) days[dayKey] = Object.freeze(timetable(route, dayKey));
+  return days[dayKey];
+}
 
+function timetable(route, dayKey) {
+  const service = SERVICE[dayKey];
   const last = toMinutes(service.last);
   const times = [];
   let current = toMinutes(service.first);
@@ -237,9 +247,23 @@ export function boardIndex(dir, stopId) {
 
 /* ---------- walking ---------- */
 
+// Walking pace, and how much longer a real path is than a straight line.
+const WALK_METRES_PER_MINUTE = 80;
+const PATH_DETOUR = 1.3;
+
+function metresBetween(a, b) {
+  const east = (b.lng - a.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(east, (b.lat - a.lat) * 110574);
+}
+
+// About how long it takes to walk between two stops. Uses their real positions; the diagram,
+// which is not to scale, is only the fallback for a stop with no map position.
 export function walkMinutes(fromId, toId) {
   const a = getStop(fromId);
   const b = getStop(toId);
+  if ([a.lng, a.lat, b.lng, b.lat].every(Number.isFinite)) {
+    return Math.max(1, Math.round((metresBetween(a, b) * PATH_DETOUR) / WALK_METRES_PER_MINUTE));
+  }
   const distance = Math.hypot(a.x - b.x, a.y - b.y);
   return Math.max(1, Math.round(distance * CONFIG.walkMinutesPerUnit));
 }
@@ -427,6 +451,60 @@ export function planTrip(query) {
   }
 
   return result;
+}
+
+/* ---------- walking tip ---------- */
+
+const NEARBY_WALK = 6;  // minutes someone would walk to a better stop
+const WORTH_WALKING = 5; // minutes it must save to be worth saying
+
+/*
+ * Whether walking beats the planned shuttles: all the way, or to a nearby stop at either end.
+ * Compares the whole trip, waiting included. "Saves" means arriving earlier, or, for a trip
+ * with a deadline, leaving later. Returns null when the shuttle from here is the better answer.
+ *   { kind: "walk", minutes, saves }
+ *   { kind: "nearby", from, to, walkFrom, walkTo, journey, saves, query }
+ */
+export function walkingTip(result) {
+  const query = result.query;
+  if (result.status !== "ok") return null;
+  const arriveBy = query.mode === "arrive";
+  const deadline = query.time - query.early;
+  // One number to compare trips by, higher is better: when you can leave, or minus when you arrive.
+  const score = function (journey, walkFrom, walkTo) {
+    return arriveBy ? journey.board - walkFrom : -(journey.arrive + walkTo);
+  };
+  const best = function (journeys, walkFrom, walkTo) {
+    return journeys.reduce(function (top, j) {
+      return !top || score(j, walkFrom, walkTo) > score(top, walkFrom, walkTo) ? j : top;
+    }, null);
+  };
+  const now = score(best(result.journeys, 0, 0), 0, 0);
+  const onFoot = (arriveBy ? deadline - result.walk : -(query.time + result.walk)) - now;
+
+  let tip = onFoot >= WORTH_WALKING ? { kind: "walk", minutes: result.walk, saves: onFoot } : null;
+  const near = function (id) {
+    return STOPS.map(function (s) { return { id: s.id, walk: s.id === id ? 0 : walkMinutes(s.id, id) }; })
+      .filter(function (s) { return s.walk <= NEARBY_WALK; });
+  };
+  const ends = near(query.to);
+  near(query.from).forEach(function (a) {
+    ends.forEach(function (b) {
+      if (a.id === b.id || (!a.walk && !b.walk) || a.walk + b.walk >= result.walk) return;
+      const changed = { ...query, from: a.id, to: b.id, time: arriveBy ? query.time - b.walk : query.time + a.walk };
+      const other = planTrip(changed);
+      if (other.status !== "ok") return;
+      const journey = best(other.journeys, a.walk, b.walk);
+      const saves = score(journey, a.walk, b.walk) - now;
+      // Walking less wins a tie, and riding must clearly beat walking the whole way.
+      const worth = saves >= WORTH_WALKING && saves > onFoot + 2;
+      const lessWalking = tip && tip.kind === "nearby" && saves === tip.saves && a.walk + b.walk < tip.walkFrom + tip.walkTo;
+      if (worth && (!tip || tip.kind === "walk" || saves > tip.saves || lessWalking)) {
+        tip = { kind: "nearby", from: a.id, to: b.id, walkFrom: a.walk, walkTo: b.walk, journey: journey, saves: saves, query: changed };
+      }
+    });
+  });
+  return tip;
 }
 
 /* ---------- departures board ---------- */

@@ -66,8 +66,11 @@ export function createApp() {
 
   // In production the built React app is served from the same origin.
   if (fs.existsSync(clientDist)) {
-    app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
-    app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+    // Built files carry a hash in their name, so browsers can keep them for good. The page and the
+    // service worker are checked every time, so a new version shows up straight away.
+    app.use('/assets', express.static(path.join(clientDist, 'assets'), { index: false, immutable: true, maxAge: '365d' }), notFoundHandler);
+    app.use(express.static(clientDist, { index: false, maxAge: '1h', setHeaders: (res, file) => { if (file.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
+    app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(clientDist, 'index.html'), { cacheControl: false }));
   }
 
   app.use(errorHandler);

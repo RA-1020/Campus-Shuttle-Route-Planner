@@ -27,6 +27,8 @@ how many seats will be left further along the route.
 - **Light, dark or automatic theme**, remembered on each device.
 - **Built for one hand on a phone.** The everyday pages sit in a bar along the bottom. Tapping a shuttle opens a full-screen ride view with its free seats, next stop and the stops ahead in a sheet that swipes up and away, and the phone's back button closes it. Inside a page one finger scrolls and two move the map, so the map never traps the page.
 - **From plan to ride.** Pick a departure and the page turns to the street map. "Follow live" then finds the exact shuttle that will drive that trip and keeps it and your stop in view while it comes, counts down the stops, says when to get on, off or change, and moves on to the next shuttle. It also starts from Departures and My trips, for trips within the next hour. The trip is in the address, so it can be shared.
+- **Knows when to walk.** Walking times come from the real map. When walking the whole way, or a few minutes to a nearby stop, gets you there at least 5 minutes sooner, the plan says so and one tap plans it that way.
+- **Installs like an app and works offline.** Add it to a home screen and it opens without a connection, or while a free server is waking up, with the last timetable. Accounts, saved trips and live positions are never stored for offline use.
 - **Live updates** through server-sent events. The planner form also lives in the URL, so any plan can be shared as a link.
 
 The trip-planning algorithm (up to two changes, headways from shuttle counts, the Friday Jummah

@@ -3413,3 +3413,29 @@ a.trip-action:hover {
     width: calc(100% - 36px);
   }
 }
+
+/* ---------- Walking tip, offline note ---------- */
+
+.walk-tip {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin-bottom: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+
+.walk-tip-title,
+.walk-tip strong {
+  font-weight: 600;
+}
+
+.offline-note {
+  padding-block: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.875rem;
+}
