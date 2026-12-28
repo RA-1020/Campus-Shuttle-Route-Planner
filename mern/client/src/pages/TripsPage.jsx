@@ -107,17 +107,18 @@ export default function TripsPage() {
 
   const list = trips.data?.trips || [];
   const filtering = Boolean(q || day);
+  const byTime = (a, b) => a.time.localeCompare(b.time);
 
   async function create(trip) {
     const { trip: saved } = await post('/trips', trip);
     setPrefill(null);
-    trips.setData((d) => ({ trips: [...(d?.trips || []), saved].sort((a, b) => a.time.localeCompare(b.time)) }));
+    trips.setData((d) => ({ trips: [...(d?.trips || []), saved].sort(byTime) }));
     toast(`Saved “${saved.label}”.`);
   }
 
   async function update(trip) {
     const { trip: saved } = await put(`/trips/${editing.id}`, trip);
-    trips.setData((d) => ({ trips: d.trips.map((t) => (t.id === saved.id ? saved : t)) }));
+    trips.setData((d) => ({ trips: d.trips.map((t) => (t.id === saved.id ? saved : t)).sort(byTime) }));
     setEditing(null);
     toast('Trip updated.');
   }
