@@ -115,6 +115,17 @@ describe('Saved trips (ownership)', () => {
     assert.ok(res.body.fields.from);
   });
 
+  test('A time outside the planner hours is refused, naming the hours in the settings', async () => {
+    const settings = mongoose.connection.db.collection('settings');
+    await settings.updateOne({ _id: 'planner' }, { $set: { serviceStart: '07:00' } });
+    try {
+      const res = await alice.send('post', '/api/trips', { ...validTrip, time: '06:30' }).expect(422);
+      assert.equal(res.body.fields.time, 'Pick a time between 7:00 am and 11:00 pm.');
+    } finally {
+      await settings.updateOne({ _id: 'planner' }, { $set: { serviceStart: '06:00' } });
+    }
+  });
+
   test('Creating a trip returns 201, a Location header, and days in week order', async () => {
     const res = await alice.send('post', '/api/trips', validTrip).expect(201);
     tripId = res.body.trip.id;
